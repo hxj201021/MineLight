@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 import traceback
 import webbrowser
@@ -41,7 +42,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 # 一处定义：界面左上角、关于页、exe 文件属性、安装包版本号都读这里。
 # 以前界面读的是 minelight.__version__（Tk 版的 2.1.1），Qt 版打包多少次都
 # 显示 v2.1.1，和实际发布版本对不上。
-APP_VERSION = "3.1.4"
+APP_VERSION = "3.1.5"
 APP_BUILD = "2026-12-29"
 
 
@@ -1430,20 +1431,25 @@ class MainWindow(QWidget):
             from minelight import net
             best = None
             errors: list = []
-            for url in urls:
+
+            def ask(url: str):
+                """问一个源：成功返回 manifest dict，失败返回异常对象。"""
                 try:
-                    data = net.fetch_json(url, retries=1, timeout=8)
+                    info = parse_manifest(net.fetch_json(url, retries=1, timeout=8))
+                    return info or ValueError("返回的内容看不懂")
                 except Exception as error:      # noqa: BLE001 - 网络问题不该炸界面
-                    errors.append("%s：%s" % (url.split("/")[2], error))
-                    continue
-                info = parse_manifest(data)
-                if not info:
-                    errors.append("%s：返回的内容看不懂" % url.split("/")[2])
+                    return error
+
+            # 几个源同时问，别让慢的那个（JSON 里配的地址、走不稳的 GitHub）把快的拖住；
+            # 全部回来再挑版本号最大的——CDN 缓存停在旧版时，GitHub 上的新版才不会被漏掉。
+            with ThreadPoolExecutor(max_workers=len(urls)) as pool:
+                results = list(pool.map(ask, urls))
+            for url, info in zip(urls, results):
+                if isinstance(info, Exception):
+                    errors.append("%s：%s" % (url.split("/")[2], info))
                     continue
                 if best is None or newer_than(best["version"], info["version"]):
                     best = info
-                if newer_than(APP_VERSION, info["version"]):
-                    break                       # 已经有比当前新的了，不用再问第二个源
             self.sig_update.emit({"ok": best is not None, "info": best, "errors": errors})
 
         threading.Thread(target=task, name="update-check", daemon=True).start()

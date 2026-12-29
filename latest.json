@@ -1,8 +1,8 @@
 {
-  "version": "3.1.4",
-  "date": "2026-12-29 11:40:34",
-  "url": "https://github.com/hxj201021/MineLight/releases/download/v3.1.4/MineLight-Setup-3.1.4.exe",
-  "size": 22941014,
-  "sha256": "9C916F924F705DBC5E9F70355BC04CE12C87E3EE268CA4273C245230E1444F3D",
-  "notes": "远程更新改成多源兜底：先试 jsDelivr CDN，失败回退 GitHub Release；CDN 缓存旧版时取版本号更大的那个。检查失败会逐个列出每个源的原因。"
+  "version": "3.1.5",
+  "date": "2026-12-29 11:51:28",
+  "url": "https://github.com/hxj201021/MineLight/releases/download/v3.1.5/MineLight-Setup-3.1.5.exe",
+  "size": 22934260,
+  "sha256": "E01CF627580CEAFC4A621B0BC617DC7C9EBE3DC0BA061BD5B4A5300FDF20AB31",
+  "notes": "远程更新改成多源并行：jsDelivr CDN 与 GitHub Release 同时问，取版本号更大的那个；CDN 缓存旧版时也能拿到新版，检查失败会逐个列出每个源的原因。"
 }
