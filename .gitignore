@@ -17,7 +17,6 @@ _dev/
 versions/
 shots/
 tests/_out/
-latest.json
 
 # Python
 __pycache__/
@@ -28,3 +27,4 @@ venv/
 # 系统
 Thumbs.db
 desktop.ini
+*.bak*
