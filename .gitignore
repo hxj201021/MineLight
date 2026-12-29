@@ -1,0 +1,30 @@
+# 打包产物（体积大，走 Releases 分发）
+dist_qt/
+dist_portable/
+dist_setup/
+build_qt/
+build_portable/
+build_setup/
+build/
+*.spec.bak*
+
+# 运行时数据与本机配置（含本机路径、离线账号，不入库）
+config.json
+config.json.bak*
+runtime/
+cache/
+_dev/
+versions/
+shots/
+tests/_out/
+latest.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 系统
+Thumbs.db
+desktop.ini

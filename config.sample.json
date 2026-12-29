@@ -1,0 +1,46 @@
+{
+  "game_dir": "",
+  "java_path": "",
+  "memory_mb": 4096,
+  "min_memory_mb": 1024,
+  "extra_jvm": "",
+  "extra_game": "",
+  "width": 0,
+  "height": 0,
+  "source": "auto",
+  "source_bench": {},
+  "theme": "dark",
+  "ui_scale": 1.1,
+  "wallpaper": {
+    "path": "",
+    "dim": 38,
+    "blur": 6
+  },
+  "window_title": "",
+  "language": "zh",
+  "proxy": "",
+  "version_id": "",
+  "account": {
+    "type": "offline",
+    "name": "Steve",
+    "uuid": "",
+    "access_token": "0",
+    "user_type": "legacy",
+    "xuid": "",
+    "clientid": "",
+    "refresh_token": "",
+    "expires_at": 0
+  },
+  "msa_client_id": "",
+  "close_log_on_launch": true,
+  "version_settings": {},
+  "play_stats": {},
+  "favorites": [],
+  "launcher": {
+    "sound": true,
+    "confirm_close": false
+  },
+  "announce": {
+    "show": false
+  }
+}
