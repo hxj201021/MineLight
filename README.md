@@ -3,7 +3,7 @@
 一个用 Python + Qt（PySide6）写的 Minecraft 启动器，自己做来日常用的，界面和操作尽量对标 PCL2。
 和 PCL 共存：PCL 建的实例照常在 MineLight 里列出、启动；PCL 的实例目录只读不改，删版本要回 PCL 删。
 
-![version](https://img.shields.io/badge/version-3.1.3-brightgreen)
+![version](https://img.shields.io/badge/version-3.1.4-brightgreen)
 ![python](https://img.shields.io/badge/python-3.13-blue)
 ![Qt](https://img.shields.io/badge/Qt-PySide6%206.12-informational)
 
@@ -25,9 +25,9 @@
 
 | 形态 | 文件 | 适合 |
 | --- | --- | --- |
-| 安装版 | `MineLight-Setup-3.1.3.exe` | 日常用，带开始菜单、桌面图标、卸载器 |
-| 单文件版 | `MineLight-3.1.3.exe` | 拷 U 盘 / 扔桌面就能跑（首次启动要解压，慢约 1.5 s） |
-| 便携压缩包 | `MineLight-3.1.3-portable.zip` | 解压即用，解出来是 `MineLightQt\` 整个目录 |
+| 安装版 | `MineLight-Setup-3.1.4.exe` | 日常用，带开始菜单、桌面图标、卸载器 |
+| 单文件版 | `MineLight-3.1.4.exe` | 拷 U 盘 / 扔桌面就能跑（首次启动要解压，慢约 1.5 s） |
+| 便携压缩包 | `MineLight-3.1.4-portable.zip` | 解压即用，解出来是 `MineLightQt\` 整个目录 |
 
 配置写在 exe 旁边（`config.json`），别塞进 `Program Files`，放桌面 / 文档 / U 盘都行。
 

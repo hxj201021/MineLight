@@ -7,6 +7,25 @@ MineLight 是免费的 Minecraft 启动器，现在有两条线：
 
 ---
 
+## 3.1.4 · 2026-12-29
+
+一个修复：**远程更新在国内网络下真的能用**。
+
+3.1.3 的更新源只有 GitHub Release 的 `latest.json`。本机实测对 `github.com` 的 TLS 握手
+大约一半会失败，`raw.githubusercontent.com` 直接不通，于是打包后的 exe 自动检查更新时
+静默失败——没有日志、没有提示，看着就像这功能没做。
+
+- 更新源变成有序列表 `UPDATE_DEFAULT_URLS`：jsDelivr CDN 在前、GitHub Release 在后；
+  设置里自己填的地址仍排最前，并由 `update_candidates()` 去重。
+- `check_update` 改在后台线程里逐个试，收集 `errors`；用「版本号更大者胜」挑结果，
+  于是 CDN 缓存还停在旧版时，GitHub 上的新版也能被取到。
+- 结果结构改成 `{"ok", "info", "errors"}`：`_on_update`、「关于」页 `_apply_update`、
+  「设置 → 更新」页 `_on_upd_result` 三处同步；失败时把每个源各自的原因拼进日志与提示。
+- 回归脚本把「单源行为」与「多源兜底」分开测，新增 4 例（退到默认源 / CDN 旧版取新版 /
+  多源全失败不弹窗 / 全失败日志逐个列原因），共 32 例全过。
+
+---
+
 ## 3.1.3 · 2026-12-29
 
 一个功能：**快捷启动**。桌面快捷方式带上 `--quick`，双击就直接把游戏跑起来，

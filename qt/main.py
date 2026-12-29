@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 # 一处定义：界面左上角、关于页、exe 文件属性、安装包版本号都读这里。
 # 以前界面读的是 minelight.__version__（Tk 版的 2.1.1），Qt 版打包多少次都
 # 显示 v2.1.1，和实际发布版本对不上。
-APP_VERSION = "3.1.3"
+APP_VERSION = "3.1.4"
 APP_BUILD = "2026-12-29"
 
 
@@ -1401,14 +1401,23 @@ class MainWindow(QWidget):
     def update_url(self) -> str:
         return str(self.update_cfg().get("url") or UPDATE_DEFAULT_URL or "").strip()
 
+    def update_candidates(self) -> list:
+        """这次要试的更新源：配置里填的排最前，然后默认那两个（CDN + GitHub）。
+        国内直连 GitHub 不太稳、CDN 又会有缓存，所以两个都试、谁的版本号更大听谁的。"""
+        out: list = []
+        for item in [str(self.update_cfg().get("url") or "").strip()] + list(UPDATE_DEFAULT_URLS):
+            if item and item not in out:
+                out.append(item)
+        return out
+
     def check_update(self, manual: bool = False) -> None:
         """manual=True 时失败/没新版都往日志里说一声；自动检查只在有新版时出声。"""
         if self._upd_busy:
             if manual:
                 self.log("正在检查更新，稍等", "muted")
             return
-        url = self.update_url()
-        if not url:
+        urls = self.update_candidates()
+        if not urls:
             if manual:
                 self.log("还没设更新源：设置 → 更新 里填 latest.json 的地址", "warn")
             return
@@ -1419,11 +1428,23 @@ class MainWindow(QWidget):
 
         def task() -> None:
             from minelight import net
-            try:
-                data = net.fetch_json(url, retries=1, timeout=8)
-                self.sig_update.emit({"ok": True, "data": data})
-            except Exception as error:      # noqa: BLE001 - 网络问题不该炸界面
-                self.sig_update.emit({"ok": False, "error": str(error)})
+            best = None
+            errors: list = []
+            for url in urls:
+                try:
+                    data = net.fetch_json(url, retries=1, timeout=8)
+                except Exception as error:      # noqa: BLE001 - 网络问题不该炸界面
+                    errors.append("%s：%s" % (url.split("/")[2], error))
+                    continue
+                info = parse_manifest(data)
+                if not info:
+                    errors.append("%s：返回的内容看不懂" % url.split("/")[2])
+                    continue
+                if best is None or newer_than(best["version"], info["version"]):
+                    best = info
+                if newer_than(APP_VERSION, info["version"]):
+                    break                       # 已经有比当前新的了，不用再问第二个源
+            self.sig_update.emit({"ok": best is not None, "info": best, "errors": errors})
 
         threading.Thread(target=task, name="update-check", daemon=True).start()
 
@@ -1432,13 +1453,10 @@ class MainWindow(QWidget):
         manual = bool(self._upd_manual)
         if not payload.get("ok"):
             if manual:
-                self.log("检查更新失败：%s" % (payload.get("error") or "未知错误"), "warn")
+                detail = "；".join(payload.get("errors") or []) or "未知错误"
+                self.log("检查更新失败：%s" % detail, "warn")
             return
-        info = parse_manifest(payload.get("data"))
-        if not info:
-            if manual:
-                self.log("更新源返回的内容看不懂（至少要 version 和 url 两项）", "warn")
-            return
+        info = payload.get("info")
         cfg = self.update_cfg()
         cfg["last_check"] = int(time.time())
         self.save_config()
@@ -3889,12 +3907,10 @@ class AboutPage(QWidget):
     def _apply_update(self, payload: dict) -> None:
         self.upd_btn.setEnabled(True)
         if not payload.get("ok"):
-            self.upd_label.setText("检查更新失败：%s" % (payload.get("error") or "未知错误"))
+            detail = "；".join(payload.get("errors") or []) or "未知错误"
+            self.upd_label.setText("检查更新失败：%s" % detail)
             return
-        info = parse_manifest(payload.get("data"))
-        if not info:
-            self.upd_label.setText("更新源返回的内容看不懂（至少要 version 和 url 两项）")
-            return
+        info = payload.get("info")
         if newer_than(APP_VERSION, info["version"]):
             self.upd_label.setText("有新版本 %s（当前 %s），点「检查更新」看详情"
                                    % (info["version"], APP_VERSION))
@@ -4812,12 +4828,10 @@ class SettingsPage(QWidget):
     def _on_upd_result(self, payload: dict) -> None:
         self.upd_now.setEnabled(True)
         if not payload.get("ok"):
-            self.upd_hint.setText("检查失败：%s" % (payload.get("error") or "未知错误"))
+            detail = "；".join(payload.get("errors") or []) or "未知错误"
+            self.upd_hint.setText("检查失败：%s" % detail)
             return
-        info = parse_manifest(payload.get("data"))
-        if not info:
-            self.upd_hint.setText("更新源内容看不懂（至少要有 version 和 url 两项）")
-            return
+        info = payload.get("info")
         if newer_than(APP_VERSION, info["version"]):
             self.upd_hint.setText("有新版本 %s（当前 %s），关掉再开就会提示下载"
                                   % (info["version"], APP_VERSION))
@@ -5100,9 +5114,15 @@ def _active_game_dir(row: dict) -> str:
 # 可选：date / notes / size / sha256。也认 GitHub releases API 的原始 JSON
 # （tag_name + html_url），所以直接指 https://api.github.com/repos/x/y/releases/latest 也行。
 
-UPDATE_DEFAULT_URL = ("https://github.com/hxj201021/MineLight/releases/latest/download/latest.json")
-# ↑ 默认更新源：挂在 GitHub Release 的 latest.json 上（"latest" 这个路径永远指向最新一版，
-#   换版本不用改代码）。用户也可以在「设置 → 更新」里覆盖成自己的地址。
+UPDATE_DEFAULT_URLS = [
+    # jsDelivr 镜像：国内直连稳定（实测 1.5 s），但它对分支文件有缓存，可能比真最新晚一点
+    "https://cdn.jsdelivr.net/gh/hxj201021/MineLight@main/latest.json",
+    # GitHub Release 附件：永远是最新的，但国内握手成功率一般（实测一半左右）
+    "https://github.com/hxj201021/MineLight/releases/latest/download/latest.json",
+]
+UPDATE_DEFAULT_URL = UPDATE_DEFAULT_URLS[0]   # 设置页里展示的那个默认地址
+# ↑ 两个源都试一遍、取到的最新版本号更大的那个，所以既不怕 CDN 缓存旧，也不怕 GitHub 抽风。
+#   用户也可以在「设置 → 更新」里填自己的地址，那个会排在最前面先试。
 UPDATE_INTERVAL = 24 * 3600  # 自动检查的最短间隔，免得每次开都弹
 
 

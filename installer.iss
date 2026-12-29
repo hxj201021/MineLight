@@ -11,7 +11,7 @@
 ; ============================================================================
 
 #define MyAppName "MineLight 启动器"
-#define MyAppVersion "3.1.3"
+#define MyAppVersion "3.1.4"
 #define MyAppPublisher "MineLight"
 #define MyAppExeName "MineLightQt.exe"
 #define MyPayloadDir "dist_qt\MineLightQt"

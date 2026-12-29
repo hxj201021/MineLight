@@ -110,6 +110,8 @@ from PySide6.QtWidgets import QApplication
 app = QApplication.instance() or QApplication(sys.argv)
 win = ML.MainWindow()
 win.update_cfg()["enabled"] = False     # 先关掉自动检查，避免 3.5 秒后自己跑
+DEFAULT_URLS = list(ML.UPDATE_DEFAULT_URLS)
+ML.UPDATE_DEFAULT_URLS = []             # 单源行为先测干净，多源另开几例（见文件末尾）
 got = []
 win.show_update_dialog = lambda item: got.append(item)
 
@@ -197,6 +199,68 @@ win._auto_check_update()
 time.sleep(0.3)
 app.processEvents()
 check("24 小时内自动检查不再发起", not got and not win._upd_busy)
+
+# ---------------------------------------------------------------- 多源兜底
+# 真机上配了 CDN + GitHub 两个源：一个连不上不能把另一个拖死，CDN 缓存旧了也要能取到新的。
+from minelight import net as MLNET
+real_fetch = MLNET.fetch_json
+
+
+def fake_fetch(mapping):
+    def _f(url, retries=1, timeout=8):
+        if url not in mapping:
+            raise OSError("模拟连不上：%s" % url)
+        return json.loads(mapping[url])
+    return _f
+
+
+def run_multi(cfg_url, defaults, mapping):
+    got.clear()
+    win._upd_busy = False
+    ML.UPDATE_DEFAULT_URLS = list(defaults)
+    win.update_cfg()["url"] = cfg_url
+    win.update_cfg()["skip"] = ""
+    MLNET.fetch_json = fake_fetch(mapping)
+    try:
+        win.check_update(manual=True)
+        time.sleep(0.05)
+        wait_idle(6.0)
+    finally:
+        MLNET.fetch_json = real_fetch
+    return list(got)
+
+
+# 配的源连不上 → 用默认源，照样发现新版
+r = run_multi("http://bad.example/latest.json",
+              [BASE + "/new.json"],
+              {BASE + "/new.json": MANIFESTS["/new.json"]})
+check("配置源连不上会退到默认源", len(r) == 1 and r[0]["version"] == NEW, r[:1])
+
+# CDN 缓存还是旧版，GitHub 上已经新版 → 取版本号更大的那个
+r = run_multi("http://cdn.example/latest.json",
+              [BASE + "/new.json"],
+              {"http://cdn.example/latest.json": MANIFESTS["/same.json"],
+               BASE + "/new.json": MANIFESTS["/new.json"]})
+check("CDN 缓存旧版也能取到新版", len(r) == 1 and r[0]["version"] == NEW, r[:1])
+
+# 两个源都坏 → 不弹窗、日志里写明每个源各自的失败原因
+got.clear()
+win._upd_busy = False
+ML.UPDATE_DEFAULT_URLS = ["http://a.example/x.json", "http://b.example/x.json"]
+win.update_cfg()["url"] = "http://c.example/x.json"
+MLNET.fetch_json = fake_fetch({})
+try:
+    win.check_update(manual=True)
+    time.sleep(0.05)
+    wait_idle(6.0)
+finally:
+    MLNET.fetch_json = real_fetch
+check("多源全失败不弹窗", not got)
+check("多源全失败日志逐个列原因",
+      "检查更新失败" in logs() and "a.example" in logs() and "c.example" in logs())
+
+ML.UPDATE_DEFAULT_URLS = DEFAULT_URLS
+win.update_cfg()["url"] = ""
 
 win.close()
 srv.shutdown()

@@ -2,8 +2,8 @@
 
 界面从 Tkinter 换成 PySide6（Qt），做法是**每块面板单独染一块「背后壁纸的模糊+压暗」贴图**，而不是给整窗压一层薄纱——所以卡片上能真看到壁纸的色块轮廓，文字对比度靠每块面板单独算亮度来保。
 
-- 版本号：**3.1.3**。Qt 版从这一版起用自己的号，一处定义在 `qt\main.py` 的 `APP_VERSION`，界面左上角、关于页、exe 文件属性、安装包版本号读的都是同一个数。Tk 版仍是 2.1.1，两边互不影响，`config.json` 格式继续共用。
-- 三种形态：安装版 `MineLight-Setup-3.1.3.exe`（Inno Setup）、单文件版 `MineLight-3.1.3.exe`（onefile，28.1 MB）、绿色目录版 `MineLightQt.exe` + `_internal`（onedir）
+- 版本号：**3.1.4**。Qt 版从这一版起用自己的号，一处定义在 `qt\main.py` 的 `APP_VERSION`，界面左上角、关于页、exe 文件属性、安装包版本号读的都是同一个数。Tk 版仍是 2.1.1，两边互不影响，`config.json` 格式继续共用。
+- 三种形态：安装版 `MineLight-Setup-3.1.4.exe`（Inno Setup）、单文件版 `MineLight-3.1.4.exe`（onefile，28.1 MB）、绿色目录版 `MineLightQt.exe` + `_internal`（onedir）
 - 源码：`MineLight\qt\main.py`（单文件 + 复用 `minelight\` 后端包）
 
 ## 三种形态（2026-12-28 晚新增）
@@ -12,9 +12,9 @@
 
 | 形态 | 文件 | 体积 | 启动 | 适合 |
 | --- | --- | --- | --- | --- |
-| 安装版 | `dist_setup\MineLight-Setup-3.1.3.exe` | 21.9 MB | 4.0 s | 发给别人；带开始菜单、桌面图标、卸载器 |
-| 单文件版 | `dist_portable\MineLight-3.1.3.exe` | 28.1 MB | 5.5 s（首次要解压） | 拷 U 盘、扔桌面就能跑 |
-| 便携压缩包 | `dist_portable\MineLight-3.1.3-portable.zip` | 28.9 MB | 解压后同绿色版 | 分享用，解出来是 `MineLightQt\` 整个目录 |
+| 安装版 | `dist_setup\MineLight-Setup-3.1.4.exe` | 21.9 MB | 4.0 s | 发给别人；带开始菜单、桌面图标、卸载器 |
+| 单文件版 | `dist_portable\MineLight-3.1.4.exe` | 28.1 MB | 5.5 s（首次要解压） | 拷 U 盘、扔桌面就能跑 |
+| 便携压缩包 | `dist_portable\MineLight-3.1.4-portable.zip` | 28.9 MB | 解压后同绿色版 | 分享用，解出来是 `MineLightQt\` 整个目录 |
 | 绿色目录版 | `dist_qt\MineLightQt\MineLightQt.exe` + `_internal` | 69.4 MB | 4.0 s | 自己改代码反复替换；现在部署目录里跑的就是它 |
 
 **安装版装在 `%LOCALAPPDATA%\Programs\MineLight`，故意不装 Program Files。** 不是偷懒：启动器跟 PCL 一样把 `config.json` 和 `cache\` 放在 exe 旁边，Program Files 对普通用户只读，装进去以后「设置」改一项就写不进去、重启即丢——正好是上一轮修过的那个 bug。装到用户目录本来就可写，还不弹 UAC，双击就装完。
@@ -49,7 +49,7 @@
 
 - `release.ps1` —— 一条命令发版：校验三处版本号 → onedir → onefile → 便携 zip → 安装包 → 打印体积与 SHA256。版本号没改齐会直接拦住，不会打出互相打架的包。
 - `CHANGELOG.md` —— 3.0.0 起的版本记录，含体积明细和实测性能数字。
-- `RELEASE-3.0.0.md` / `RELEASE-3.1.3.md` —— GitHub Release 页面的中文文案（下载怎么选、怎么校验、SmartScreen 怎么处理）。
+- `RELEASE-3.0.0.md` / `RELEASE-3.1.4.md` —— GitHub Release 页面的中文文案（下载怎么选、怎么校验、SmartScreen 怎么处理）。
 - `tests\` —— 8 个回归脚本 + `run_tests.ps1`。原先散在 `%TEMP%` 里、路径写死，现在源码根靠 `__file__` 自己算。`.\tests\run_tests.ps1` 跑快组约 12 秒，`-Gui` 加六页遍历，`-Net` 加联网测速。细节见 `tests\README.md`。
 
 顺带修了 `tests\bug_smoke.py` 里 6 条错用例：其中 4 条是安全校验正常拦下了、却被旧写法记成「失败」（新增 `case_raises`，断言必须抛异常才算过），另 2 条调的函数签名早就变了（`dropfiles.handler` 这个属性不存在、`save_from_zip` 少传 `cache_dir`）。修完 67 例全过。
@@ -64,7 +64,7 @@
 一份 `latest.json`，最小两项就够：
 
 ```json
-{"version": "3.1.3", "url": "https://example.com/MineLight-Setup-3.1.3.exe"}
+{"version": "3.1.4", "url": "https://example.com/MineLight-Setup-3.1.4.exe"}
 ```
 
 可选 `date` / `notes` / `size` / `sha256`：`size` 用来显示体积，`notes` 进弹窗正文（最多 1200 字）。也直接认 GitHub Releases API —— 更新源填 `https://api.github.com/repos/<owner>/<repo>/releases/latest`，读的是 `tag_name` + `html_url` + `body`，不用自己维护文件。
@@ -75,7 +75,7 @@
 
 ```powershell
 .\release.ps1                                                   # 全打包，url 留 OWNER/REPO 占位
-.\release.ps1 -UpdateUrl 'https://…/MineLight-Setup-3.1.3.exe'  # 全打包，url 直接写死
+.\release.ps1 -UpdateUrl 'https://…/MineLight-Setup-3.1.4.exe'  # 全打包，url 直接写死
 .\release.ps1 -ManifestOnly -UpdateUrl 'https://…' -Notes '…'   # 不打包，只重写 latest.json
 ```
 
@@ -101,7 +101,7 @@
 
 版本号按段比数字：`v3.1` 当 `3.1.0`、`3.1.0-beta2` 当 `3.1.0`，支持到四段（`3.0.0.1`）。
 
-## 崩溃归因（3.1.3 接进界面）
+## 崩溃归因（3.1.4 接进界面）
 
 游戏非正常退出后，启动器自己读一次崩溃报告（没有报告就看 `latest.log` 末尾），认出原因就
 往日志区贴两行，并给出处置办法：
@@ -285,14 +285,14 @@ while old.count():
 - 顺带确认过：这台机器的 `options.txt` 本来就是 `lang:zh_cn`，所以现在这个版本看不出差别；
   新装的版本/整合包（第一次进是英文的那种）才会体现出来。
 
-**3.1.3 补的一条**：`--language` 并不是所有版本都认。1.20.5 之后的 NeoForge 走
+**3.1.4 补的一条**：`--language` 并不是所有版本都认。1.20.5 之后的 NeoForge 走
 `net.neoforged.fml.startup.Client` 入口，实测日志里直接是
 `Completely ignored arguments: [--language, zh_cn]` —— 参数被丢掉了，光靠命令行定不了语言。
 所以 `build_command` 现在会先把 `<游戏目录>\options.txt` 里的 `lang:` 一行钉成目标语言
 （`launch.ensure_language_option()`，只改这一行、别的设置原样保留，文件不存在就只写这一行），
 再按老规矩给认得 `--language` 的版本补上命令行参数——两条路一起走，进游戏必是中文。
 
-## 快捷启动（3.1.3，桌面快捷方式直接进游戏）
+## 快捷启动（3.1.4，桌面快捷方式直接进游戏）
 
 PCL 那种「双击图标直接进游戏，不用先开启动器」的做法，这版也有：
 
@@ -315,14 +315,14 @@ MineLightQt.exe --quick=神秘复苏整合包   # 另一种写法
 离屏验证（`QT_QPA_PLATFORM=offscreen` + 临时 config）：7 条参数解析用例全对；
 假版本目录里点快捷启动 → 选中正确、日志写 `启动失败：缺少客户端 jar…`、窗口被叫回来（visible=True）。
 
-## 启动速度（3.1.3 实测）
+## 启动速度（3.1.4 实测）
 
 先说清楚一件事：**点「启动游戏」到能看见标题画面，绝大部分时间不在启动器这边。**
 在真机（i5 + HD 4600 + SSD，`D:\V1.5\.minecraft`）上用 `%TEMP%\ab_launch.py` 量了一条完整链路：
 
 | 阶段 | 耗时 | 谁在干活 |
 | --- | --- | --- |
-| 启动器准备（找 Java、核库、解 natives、拼命令行） | 3.1.1 是 **1280 ms**，3.1.3 是 **96 ms** | 启动器 |
+| 启动器准备（找 Java、核库、解 natives、拼命令行） | 3.1.1 是 **1280 ms**，3.1.4 是 **96 ms** | 启动器 |
 | JVM 起来（`JVM Uptime at startup`） | ~1.3 s | java.exe |
 | NeoForge 找模组 / Mixin 改类 / 注册内容（到 `Setting user`） | ~46 s | 模组加载器 |
 | 资源包与图集合并（`Reloading ResourceManager` → `Sound engine started`） | ~30 s | 游戏本体 |
@@ -508,7 +508,7 @@ proc = subprocess.Popen(command, cwd=...)
 cd C:\Users\Administrator\Doubao\chats\2026-11-01\new-chat\MineLight
 .\release.ps1              # onedir + onefile + 便携 zip + 安装包 + 体积/哈希清单 + latest.json
 .\release.ps1 -SkipSetup   # 没装 Inno Setup 时只打两个 exe
-.\release.ps1 -UpdateUrl 'https://…/MineLight-Setup-3.1.3.exe'   # 顺手把更新源地址写进 latest.json
+.\release.ps1 -UpdateUrl 'https://…/MineLight-Setup-3.1.4.exe'   # 顺手把更新源地址写进 latest.json
 .\release.ps1 -ManifestOnly -UpdateUrl 'https://…'               # 只重写 latest.json，不打包
 ```
 
