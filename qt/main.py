@@ -5100,7 +5100,9 @@ def _active_game_dir(row: dict) -> str:
 # 可选：date / notes / size / sha256。也认 GitHub releases API 的原始 JSON
 # （tag_name + html_url），所以直接指 https://api.github.com/repos/x/y/releases/latest 也行。
 
-UPDATE_DEFAULT_URL = ""      # 留空；把 latest.json 传上去之后填这里，用户不用手填
+UPDATE_DEFAULT_URL = ("https://github.com/hxj201021/MineLight/releases/latest/download/latest.json")
+# ↑ 默认更新源：挂在 GitHub Release 的 latest.json 上（"latest" 这个路径永远指向最新一版，
+#   换版本不用改代码）。用户也可以在「设置 → 更新」里覆盖成自己的地址。
 UPDATE_INTERVAL = 24 * 3600  # 自动检查的最短间隔，免得每次开都弹
 
 
