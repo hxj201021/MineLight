@@ -31,5 +31,5 @@
 
 ### 已知问题
 
-- 远程更新要自己填 `latest.json` 地址（设置 → 更新），留空则跳过检查
+- 远程更新默认读本仓库 Release 里的 `latest.json`（`releases/latest/download/latest.json`），也可以在「设置 → 更新」里换成自己的地址
 - 安装版默认装到 `%LOCALAPPDATA%\Programs\MineLight`，别装到 Program Files（配置写不进去）
