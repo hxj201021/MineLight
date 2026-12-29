@@ -7,6 +7,9 @@
 ![python](https://img.shields.io/badge/python-3.13-blue)
 ![Qt](https://img.shields.io/badge/Qt-PySide6%206.12-informational)
 
+![深色主题](docs/screenshots/dark.png)
+![浅色主题](docs/screenshots/light.png)
+
 ## 功能
 
 - **版本管理**：读 `.minecraft/versions` 下的全部实例（含 PCL 建的整合包），识别 Forge / NeoForge / Fabric / Quilt / OptiFine，显示模组数、上次游玩时间；版本隔离删除会连带删该版本的存档与 `mods`。
