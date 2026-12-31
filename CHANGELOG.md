@@ -7,6 +7,34 @@ MineLight 是免费的 Minecraft 启动器，现在有两条线：
 
 ---
 
+## 3.1.7 · 2026-12-31
+
+接上一版的自检，同一处再加**模组依赖与整合包适配检查**（`minelight\modcheck.py`）。
+
+3.1.6 只查「文件齐不齐」，查不出「文件都在但模组互相掐」：缺前置、前置版本太旧、两个模组
+声明不兼容、模组是给别的 MC 版本编的——这些都会让游戏在加载模组阶段直接崩，而日志里的报错
+往往只有一句 `Missing or unsupported mandatory dependencies`。
+
+- 读四种模组元数据：Fabric / Quilt 的 `fabric.mod.json`、NeoForge 的
+  `META-INF/neoforge.mods.toml`、Forge 的 `mods.toml`、1.12 的 `mcmod.info`；只读 jar 里的
+  元数据，不启动 Java、不动文件。
+- 六类判断：缺前置（required / optional / discouraged）、依赖版本范围不满足、声明的不兼容
+  （Fabric `breaks`、NeoForge `type="incompatible"`）、模组编译的 MC 版本对不上本实例、
+  模组要求的加载器版本更高、同一个 modid 装了两份 / jar 读不了。
+- 版本范围两种写法都认：Maven 区间 `[1.20,1.21)`、比较符 `>=1.20 <1.21`、通配 `1.20.x`、
+  `~` `^` `||`；`0.5.11+mc1.20.1` 这种带构建元数据的按 `0.5.11` 比。
+- 认两种「不算缺」：`provides` 别名（cloth-config → cloth-config2、balm → balm-fabric、
+  fabric-api → fabric）与嵌套 jar（fabric-api 包内 53 个 API 子模块、NeoForge 的 jarjar 外壳包）。
+- 只读结果进同一个自检对话框，问题分级：缺 required 前置 / 版本不满足 / 不兼容 / MC 对不上
+  是 `error`，加载器版本偏低是 `warn`；可选建议只计数，不刷屏。
+- 模组问题不自动修（启动器不改用户的 mods），摘要里直接写明该怎么办；文件缺件仍可「修复缺失」。
+
+真实整合包实测：咒术回战（NeoForge 26.3，9 模组 / 33 条依赖）0.3 秒全绿；神秘复苏整合包
+（Fabric 1.20.1，75 模组 / 269 条依赖）1.1 秒全绿，顺带发现一个 `fabric.mod.json` 里带裸
+制表符、严格 JSON 读不了的 jar（Gson 能读，改成宽松解析后正常）。
+
+回归新增 `tests\modcheck_test.py` 55 例，8 个脚本全绿。
+
 ## 3.1.6 · 2026-12-31
 
 一个功能：**游戏版本自检**，对标 PCL 的「检查游戏完整性」。

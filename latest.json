@@ -1,8 +1,8 @@
 {
-  "version": "3.1.6",
-  "date": "2026-12-31 17:01:08",
-  "url": "https://github.com/hxj201021/MineLight/releases/download/v3.1.6/MineLight-Setup-3.1.6.exe",
-  "size": 22957583,
-  "sha256": "FDB45E92519F9126389E46BEC564D3F0DD5BCFC1B36CDF049219D1885CDC965E",
-  "notes": "MineLight 3.1.6：新增「游戏版本自检」，对标 PCL 的检查游戏完整性——版本描述 json、客户端 jar、依赖库（含 natives）、资源索引与资源文件、log4j 配置、Java 运行时逐项检查，缺件可一键补回。回归 7 脚本全绿（新增自检 35 例）。"
+  "version": "3.1.7",
+  "date": "2026-12-31 17:31:18",
+  "url": "https://github.com/hxj201021/MineLight/releases/download/v3.1.7/MineLight-Setup-3.1.7.exe",
+  "size": 22974907,
+  "sha256": "5B79AED86674D2605FC2EA0BE669F571423F0E6CC9D945C67787EDCB1B3C6BB8",
+  "notes": "读四种模组元数据：Fabric / Quilt 的 fabric.mod.json、NeoForge 的 META-INF/neoforge.mods.toml、Forge 的 mods.toml、1.12 的 mcmod.info；只读 jar 里的 元数据，不启动 Java、不动文件。\n六类判断：缺前置（required / optional / discouraged）、依赖版本范围不满足、声明的不兼容 （Fabric breaks、NeoForge type=\"incompatible\"）、模组编译的 MC 版本对不上本实例、 模组要求的加载器版本更高、同一个 modid 装了两份 / jar 读不了。\n版本范围两种写法都认：Maven 区间 [1.20,1.21)、比较符 >=1.20 <1.21、通配 1.20.x、 ~ ^ ||；0.5.11+mc1.20.1 这种带构建元数据的按 0.5.11 比。\n认两种「不算缺」：provides 别名（cloth-config → cloth-config2、balm → balm-f…"
 }

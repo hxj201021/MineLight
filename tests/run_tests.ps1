@@ -76,6 +76,7 @@ $cases = @(
     @{ Name = 'Zip Slip 防护';           File = 'duck_trav.py';  Group = 'fast' }
     @{ Name = '远程更新 28 项';           File = 'update_test.py'; Group = 'fast' }
     @{ Name = '版本自检 35 项';           File = 'selfcheck_test.py'; Group = 'fast' }
+    @{ Name = '模组依赖 55 项';           File = 'modcheck_test.py'; Group = 'fast' }
     @{ Name = '全功能巡检 156 项';        File = 'deep_patrol.py'; Group = 'fast' }
     @{ Name = '关窗拦截';                 File = 'close_probe.py'; Group = 'gui' }
     @{ Name = '六页 UI 遍历（只读）';     File = 'ui_all_ro.py';  Group = 'gui' }

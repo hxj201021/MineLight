@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 # 一处定义：界面左上角、关于页、exe 文件属性、安装包版本号都读这里。
 # 以前界面读的是 minelight.__version__（Tk 版的 2.1.1），Qt 版打包多少次都
 # 显示 v2.1.1，和实际发布版本对不上。
-APP_VERSION = "3.1.6"
+APP_VERSION = "3.1.7"
 APP_BUILD = "2026-12-31"
 
 
@@ -5426,6 +5426,7 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
 
 
 

@@ -16,9 +16,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 
-from . import launch, net
+from . import launch, modcheck, net
 from .mojang import ASSET_BASE, FEATURES_DEFAULT, os_arch, rules_allow
 
 ERROR = "error"
@@ -34,6 +35,13 @@ _KIND_LABEL = {
     "log_conf": "日志配置",
     "java": "Java 运行时",
     "mods": "模组",
+    "mod_dep": "模组前置",
+    "mod_ver": "模组版本",
+    "mod_mc": "MC 版本适配",
+    "mod_loader": "加载器版本",
+    "mod_conflict": "模组冲突",
+    "mod_dup": "重复模组",
+    "mod_broken": "模组文件",
 }
 
 
@@ -96,6 +104,15 @@ def _mc_of(version_json: dict, root_id: str) -> str:
         if text[:1].isdigit() and "." in text:
             return text
     return str(root_id or "?")
+
+
+def _loader_version(version_json: dict, root_id: str) -> str:
+    """从 id / inheritsFrom 里挖加载器版本号：fabric-loader-0.16.5 → 0.16.5。"""
+    blob = " ".join(str(version_json.get(key) or "")
+                    for key in ("id", "inheritsFrom", "jar")) + " " + str(root_id)
+    match = re.search(r"(?:neoforge|forge|fabric[-_]loader|fabric|quilt[-_]loader|quilt)"
+                      r"[-_]v?(\d[\w.\-]*)", blob, re.I)
+    return match.group(1) if match else ""
 
 
 def check(installer, version_id: str, active_dir: str | None = None,
@@ -259,7 +276,7 @@ def check(installer, version_id: str, active_dir: str | None = None,
         note("java", WARN, "本机没有 %s 运行时，启动时会自动下载一份；也可以去「设置」里指定 javaw.exe"
              % component)
 
-    # ---------------------------------------------------------- mods（只是报数）
+    # ---------------------------------------------------------- mods（数量 + 依赖）
     if active_dir is None:
         active_dir = _guess_active_dir(game_dir, version_id)
     mods_dir = os.path.join(active_dir, "mods")
@@ -268,6 +285,16 @@ def check(installer, version_id: str, active_dir: str | None = None,
                              if name.lower().endswith(".jar") and not name.endswith(".disabled")])
     except OSError:
         stats["mods"] = 0
+    if stats["mods"]:
+        try:
+            mod_result = modcheck.scan(mods_dir, mc=stats.get("mc") or "",
+                                       loader=stats.get("loader") or "",
+                                       loader_version=_loader_version(merged, root_id))
+        except Exception as error:      # noqa: BLE001 - 依赖体检炸了也不能连带自检炸
+            note("mods", WARN, "模组依赖检查跑不起来：%s" % error)
+        else:
+            stats["modcheck"] = mod_result.get("stats") or {}
+            issues.extend(mod_result.get("issues") or [])
     return done()
 
 
@@ -306,12 +333,35 @@ def summary_lines(result: dict) -> list[str]:
                         else "，缺 %d 个" % stats["assets_missing"]))
     lines.append("Java：%s" % (stats.get("java") or "没找到"))
     lines.append("模组：%d 个" % (stats.get("mods") or 0))
+    mods_check = stats.get("modcheck") or {}
+    if mods_check:
+        bits = []
+        if mods_check.get("missing"):
+            bits.append("%d 个模组缺前置" % mods_check["missing"])
+        if mods_check.get("version_mismatch"):
+            bits.append("%d 处依赖版本不对" % mods_check["version_mismatch"])
+        if mods_check.get("conflicts"):
+            bits.append("%d 处声明不兼容" % mods_check["conflicts"])
+        if mods_check.get("mc_mismatch"):
+            bits.append("%d 个模组和本版本 MC 对不上" % mods_check["mc_mismatch"])
+        if mods_check.get("loader_mismatch"):
+            bits.append("%d 个模组要求更高加载器" % mods_check["loader_mismatch"])
+        if mods_check.get("duplicate"):
+            bits.append("%d 个模组装了两份" % mods_check["duplicate"])
+        if mods_check.get("unreadable"):
+            bits.append("%d 个 jar 读不了" % mods_check["unreadable"])
+        body = "；".join(bits) if bits else ("全部对得上（核对 %d 条依赖）"
+                                            % (mods_check.get("deps_checked") or 0))
+        optional = mods_check.get("optional_missing") or 0
+        if optional:
+            body += "，另有 %d 个可选建议没装（不影响启动）" % optional
+        lines.append("模组依赖：%s" % body)
     if not result.get("issues"):
         lines.append("")
         lines.append("结论：这个版本该有的文件都在，可以直接开。")
         return lines
     lines.append("")
-    label = "不能启动" if result.get("blocking") else "能启动，但有缺件"
+    label = "不能启动" if result.get("blocking") else "能启动，但有问题"
     lines.append("发现 %d 个问题（%s）：" % (len(result["issues"]), label))
     for item in result["issues"][:20]:
         mark = "✗" if item["level"] == ERROR else "!"
@@ -324,4 +374,8 @@ def summary_lines(result: dict) -> list[str]:
         lines.append("点「修复缺失」可以补回 %d 个文件（%s）"
                      % (len(result["repairs"]),
                         _mib(sum(int(task.get("size") or 0) for task in result["repairs"]))))
+    if any(str(item.get("kind") or "").startswith("mod") for item in result["issues"]):
+        lines.append("")
+        lines.append("模组相关的问题要手动处理：补前置模组、换对应 MC 版本的模组，"
+                     "或去掉冲突的那一个；启动器不会自动改你的 mods。")
     return lines
