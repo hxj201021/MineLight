@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 # 一处定义：界面左上角、关于页、exe 文件属性、安装包版本号都读这里。
 # 以前界面读的是 minelight.__version__（Tk 版的 2.1.1），Qt 版打包多少次都
 # 显示 v2.1.1，和实际发布版本对不上。
-APP_VERSION = "3.1.7"
+APP_VERSION = "3.1.8"
 APP_BUILD = "2026-12-31"
 
 
@@ -1947,20 +1947,19 @@ class MainWindow(QWidget):
 
             merged, jar, _root = launch.resolve_version(game_dir, version_id)
             self.sig_status.emit("解析 Java 运行时…")
-            java = str(CFG.get("java_path") or "")
+            options = _launch_options(version_id)
+            java = options.pop("java_path", "")
             if not java or not os.path.exists(java):
+                def java_progress(done, total, got, need, name=""):
+                    frac = (got / need) if need else ((done / total) if total else 0.0)
+                    on_progress("下载 Java 运行时 %d/%d" % (done, total),
+                                0.02 + 0.18 * frac, name)
+
                 java = installer.ensure_java(installer.java_component(merged),
-                                             progress=lambda d, t, g, n, name="": None)
-            options = {
-                "memory_mb": CFG.get("memory_mb") or 4096,
-                "min_memory_mb": CFG.get("min_memory_mb") or 1024,
-                "extra_jvm": CFG.get("extra_jvm") or "",
-                "extra_game": CFG.get("extra_game") or "",
-                "width": CFG.get("width") or 0,
-                "height": CFG.get("height") or 0,
-                "java_path": java,
-                "language": CFG.get("game_language", GAME_LANG_DEFAULT),
-            }
+                                             progress=java_progress)
+                if not java:
+                    raise RuntimeError("本机没有可用的 Java 运行时，也下载不下来")
+            options["java_path"] = java
             if server:
                 options["server"] = server
             self.sig_status.emit("检查依赖库与资源…")
@@ -2538,7 +2537,7 @@ class InstallTab(DlTab):
         self.note("开始安装：Minecraft %s / %s" % (mc, dict(self.KIND_LABELS)[kind]), "warn")
 
         def task():
-            from minelight import fabric, forge, mojang, net, quilt
+            from minelight import fabric, forge, mojang, quilt
             installer = mojang.Installer(
                 _dl_game_dir(), source=str(CFG.get("source") or "auto"),
                 log=lambda message: self.note(str(message)),
@@ -4438,7 +4437,6 @@ class VersionsPage(QWidget):
         self._loading = True
         vid = self._vid()
         entry = self._entry(vid)
-        game_dir = str(CFG.get("game_dir") or "")
 
         self.name_label.setText(str(row.get("name") or vid))
         bits = []
@@ -4580,7 +4578,6 @@ class VersionsPage(QWidget):
         entry = self._bucket().get(vid)
         if not isinstance(entry, dict):
             entry = {}
-        isolated = entry.get("isolated")
         for key in ("memory_mb", "java_path", "width", "height",
                     "extra_jvm", "extra_game", "note"):
             entry.pop(key, None)
@@ -5054,7 +5051,6 @@ class SettingsPage(QWidget):
         grid.addWidget(self._label("主题"), 0, 0)
         grid.addWidget(self.theme_combo, 1, 0)
 
-        scale_now = str(float(CFG.get("ui_scale") or 1.0))
         scale_label = next((label for val, label in self.SCALES
                             if abs(val - float(CFG.get("ui_scale") or 1.0)) < 0.001),
                            self.SCALES[1][1])
@@ -5254,6 +5250,24 @@ def _escape(text: str) -> str:
             .replace(">", "&gt;").replace("\n", "<br>"))
 
 
+def _launch_options(version_id: str = "") -> dict:
+    """启动参数：全局设置打底，版本设置页里填过的覆盖它（PCL 的「版本独立设置」）。"""
+    try:
+        from minelight import launch
+        return launch.options_from(CFG, version_id)
+    except Exception:  # noqa: BLE001 - 后端算不出来就退回纯全局设置
+        return {
+            "memory_mb": int(CFG.get("memory_mb") or 4096),
+            "min_memory_mb": int(CFG.get("min_memory_mb") or 1024),
+            "extra_jvm": str(CFG.get("extra_jvm") or ""),
+            "extra_game": str(CFG.get("extra_game") or ""),
+            "width": int(CFG.get("width") or 0),
+            "height": int(CFG.get("height") or 0),
+            "java_path": str(CFG.get("java_path") or ""),
+            "language": str(CFG.get("game_language") or GAME_LANG_DEFAULT),
+        }
+
+
 def _active_game_dir(row: dict) -> str:
     """这个版本真正该用的「游戏目录」：整合包实例目录，或开了版本隔离的版本目录。
 
@@ -5272,18 +5286,13 @@ def _active_game_dir(row: dict) -> str:
     vid = str(row.get("launch") or "")
     if not vid or not game_dir:
         return game_dir
-    path = os.path.join(game_dir, "versions", vid)
     entry = (CFG.get("version_settings") or {}).get(vid)
     entry = entry if isinstance(entry, dict) else {}
-    iso = entry.get("isolated")
-    if iso is None:
-        iso = os.path.isfile(os.path.join(path, ".minelight-isolated.json")) or (
-            os.path.isdir(path) and any(
-                os.path.isdir(os.path.join(path, folder))
-                for folder in ("mods", "saves", "logs")))
-    if iso:
-        return path
-    return game_dir
+    try:
+        from minelight import instances
+        return instances.active_dir(game_dir, vid, entry.get("isolated"))
+    except Exception:  # noqa: BLE001 - 算不出来就退回根目录
+        return game_dir
 
 
 # ----------------------------------------------------------------- 远程更新

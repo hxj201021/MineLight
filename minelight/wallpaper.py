@@ -19,14 +19,6 @@ DIM_MAX = 85
 BLUR_MAX = 24
 
 
-def pillow_ready() -> bool:
-    try:
-        import PIL  # noqa: F401
-    except Exception:  # noqa: BLE001
-        return False
-    return True
-
-
 def _load_image_module():
     try:
         from PIL import Image

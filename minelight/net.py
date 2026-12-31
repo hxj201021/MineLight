@@ -108,12 +108,17 @@ BENCH_TIMEOUT = 6
 # 每个源最多测 5 秒：慢源不会拖很久，按这 5 秒收到的字节算速度
 BENCH_MAX_SECONDS = 4
 BENCH_TTL = 600
+# 两个源都没测通：这段时间内不再重测（网络恢复后最多等 3 分钟）
+BENCH_FAIL_TTL = 180
 # 镜像要快过官方 15% 以上才切，避免网络抖动来回横跳
 BENCH_MARGIN = 0.15
 
 _AUTO_LOCK = threading.Lock()
 _AUTO_PICK = ""
 _AUTO_PICK_AT = 0.0
+# 两个源都没测通时记个时间，短期内别再测：离线状态下每下一个文件都来一轮
+# 「等 2.5 s 镜像探测 + 6 s 官方探测」会把下载拖成几十倍。
+_AUTO_FAIL_AT = 0.0
 _AUTO_BENCH: dict = {}
 
 
@@ -505,7 +510,6 @@ def _atomic_replace(temp: str, dest: str, attempts: int = 6) -> None:
     拒绝访问（WinError 5）或共享冲突（WinError 32）。这里只对「改名」本身做
     短退避重试，避免把已经下好的文件整个重下一遍，也避免误判成镜像主机故障。
     """
-    last_exc: OSError | None = None
     for index in range(attempts):
         try:
             os.replace(temp, dest)
@@ -520,6 +524,8 @@ def _atomic_replace(temp: str, dest: str, attempts: int = 6) -> None:
                     f"文件替换失败 {os.path.basename(dest)}：{exc}{hint}"
                 ) from exc
             time.sleep(min(0.25 * (index + 1), 1.0))
+    if last_exc is not None:      # 理论上到不了，留着给静态检查
+        raise _RenameFailed(f"文件替换失败 {os.path.basename(dest)}：{last_exc}")
 
 
 def download_file(url: str, dest: str, sha1: str | None = None, size: int | None = None,
@@ -836,9 +842,10 @@ def choose_source(results: dict, margin: float = BENCH_MARGIN) -> str:
 
 def set_bench_cache(cache) -> None:
     """从 config.json 恢复上次测速结论；超过 TTL 或格式不对就清空（不沿用旧内存结论）。"""
-    global _AUTO_PICK, _AUTO_PICK_AT, _AUTO_BENCH
+    global _AUTO_PICK, _AUTO_PICK_AT, _AUTO_BENCH, _AUTO_FAIL_AT
     _AUTO_PICK = ""
     _AUTO_PICK_AT = 0.0
+    _AUTO_FAIL_AT = 0.0
     _AUTO_BENCH = {}
     if not isinstance(cache, dict):
         return
@@ -861,28 +868,38 @@ def bench_cache() -> dict:
 
 def reset_auto_pick() -> None:
     """测试 / 手动重测前清掉缓存。"""
-    global _AUTO_PICK, _AUTO_PICK_AT, _AUTO_BENCH
+    global _AUTO_PICK, _AUTO_PICK_AT, _AUTO_BENCH, _AUTO_FAIL_AT
     with _AUTO_LOCK:
         _AUTO_PICK = ""
         _AUTO_PICK_AT = 0.0
+        _AUTO_FAIL_AT = 0.0
         _AUTO_BENCH = {}
+
+
+def _bench_failed_recently() -> bool:
+    """上一次测速两个源都没通、还在冷却期内：别再测了，直接用默认顺序下载。"""
+    return bool(_AUTO_FAIL_AT) and time.time() - _AUTO_FAIL_AT < BENCH_FAIL_TTL
 
 
 def auto_pick(force: bool = False, cancel: threading.Event | None = None,
               log=None) -> str:
     """测速并返回选中的源；失败返回空串，调用方继续用默认顺序。
 
-    结论在 BENCH_TTL 内复用；force=True 时重新测。
+    结论在 BENCH_TTL 内复用；force=True 时重新测。测不通也会冷却 BENCH_FAIL_TTL，
+    免得离线时每个文件都来一遍测速。
     """
-    global _AUTO_PICK, _AUTO_PICK_AT, _AUTO_BENCH
+    global _AUTO_PICK, _AUTO_PICK_AT, _AUTO_BENCH, _AUTO_FAIL_AT
     with _AUTO_LOCK:
         if not force and _AUTO_PICK and time.time() - _AUTO_PICK_AT < BENCH_TTL:
             return _AUTO_PICK
+        if not force and not _AUTO_PICK and _bench_failed_recently():
+            return ""
         try:
             results = benchmark_sources(cancel)
         except Cancelled:
             raise
         except Exception as error:  # noqa: BLE001
+            _AUTO_FAIL_AT = time.time()
             if log is not None:
                 log(f"下载源测速失败：{error}", "warn")
             return ""
@@ -891,14 +908,17 @@ def auto_pick(force: bool = False, cancel: threading.Event | None = None,
         if pick:
             _AUTO_PICK = pick
             _AUTO_PICK_AT = time.time()
+            _AUTO_FAIL_AT = 0.0
             if log is not None:
                 o = (results.get("official") or {}).get("speed")
                 m = (results.get("mirror") or {}).get("speed")
                 log(f"下载源测速：官方 {o if o is not None else '—'} MB/s，"
                     f"镜像 {m if m is not None else '—'} MB/s → "
                     + ("镜像" if pick == "mirror" else "官方"), "ok")
-        elif log is not None:
-            log("下载源测速两个源都没通，继续按默认顺序（官方优先，失败自动切镜像）", "warn")
+        else:
+            _AUTO_FAIL_AT = time.time()
+            if log is not None:
+                log("下载源测速两个源都没通，继续按默认顺序（官方优先，失败自动切镜像）", "warn")
         return pick
 
 
@@ -906,6 +926,8 @@ def ensure_auto_pick(cancel: threading.Event | None = None, log=None) -> str:
     """下载入口懒触发：auto 模式下确保已测速；只测一次，任何失败都不影响下载。"""
     if _AUTO_PICK and time.time() - _AUTO_PICK_AT < BENCH_TTL:
         return _AUTO_PICK
+    if _bench_failed_recently():
+        return ""
     try:
         return auto_pick(cancel=cancel, log=log)
     except Cancelled:

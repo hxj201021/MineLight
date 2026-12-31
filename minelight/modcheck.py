@@ -182,7 +182,16 @@ def _from_toml(meta: dict, flavour: str) -> dict:
     out = {"id": str(first.get("modId") or ""), "version": str(first.get("version") or ""),
            "name": str(first.get("displayName") or first.get("modId") or ""),
            "deps": [], "conflicts": [], "provides": [], "flavour": flavour}
-    for _owner, entries in (meta.get("dependencies") or {}).items():
+    # 常见写法是 [[dependencies.<modid>]]（解析成 dict of list）；
+    # 也兼容写成 [[dependencies]] 的（解析成 list），不然这种 jar 一读就抛异常
+    groups = meta.get("dependencies") or {}
+    if isinstance(groups, dict):
+        rows = list(groups.values())
+    elif isinstance(groups, list):
+        rows = [groups]
+    else:
+        rows = []
+    for entries in rows:
         for entry in entries or []:
             kind = str(entry.get("type") or "").strip().lower()
             if not kind:
@@ -243,10 +252,26 @@ def _nested(jar: zipfile.ZipFile, depth: int) -> list:
     if depth <= 0:
         return []
     names = jar.namelist()
+    declared: list = []
+    for entry in ("fabric.mod.json", "quilt.mod.json"):
+        if entry not in names:
+            continue
+        try:
+            data = json.loads(jar.read(entry).decode("utf-8", "replace"), strict=False)
+        except (KeyError, ValueError):
+            continue
+        for item in data.get("jars") or []:
+            path = item.get("file") if isinstance(item, dict) else item
+            path = str(path or "").replace("\\", "/")
+            if path and path in names:
+                declared.append(path)
     inner = [name for name in names
              if name.lower().endswith(".jar")
              and (name.lower().startswith("meta-inf/jarjar/")
                   or name.lower().startswith("meta-inf/jars/"))]
+    for name in declared:
+        if name not in inner:
+            inner.append(name)
     found = []
     for name in inner[:80]:
         try:
@@ -277,8 +302,6 @@ def read_meta(jar_path: str) -> dict:
     if not meta or not meta.get("id"):
         # 空壳 jar：NeoForge 的 jarjar「standalone」包、只有 metadata.json 的包装
         if not children:
-            if meta and meta.get("id") is None:
-                return empty
             return empty
         meta = dict(children[0])
         children = children[1:]
@@ -324,7 +347,8 @@ def scan(mods_dir: str, mc: str = "", loader: str = "", loader_version: str = ""
     issues: list[dict] = []
     stats = {"jars": 0, "mods": 0, "disabled": 0, "unreadable": 0, "no_meta": 0,
              "provides": 0, "deps_checked": 0, "missing": 0, "version_mismatch": 0,
-             "conflicts": 0, "mc_mismatch": 0, "loader_mismatch": 0, "duplicate": 0}
+             "conflicts": 0, "mc_mismatch": 0, "loader_mismatch": 0, "duplicate": 0,
+             "optional_missing": 0, "optional_mismatch": 0}
 
     def note(kind: str, level: str, text: str) -> None:
         issues.append({"kind": kind, "level": level, "text": text})
@@ -350,18 +374,24 @@ def scan(mods_dir: str, mc: str = "", loader: str = "", loader_version: str = ""
         if not mod_id:
             stats["no_meta"] += 1
             continue
-        stats["mods"] += 1
         if is_off:
             stats["disabled"] += 1
-        if mod_id in installed:
-            stats["duplicate"] += 1
-            note("mod_dup", ERROR, "同一个模组装了两份：%s（%s 与 %s）"
-                 % (mod_id, _short(os.path.basename(installed[mod_id]["file"]), 40),
-                    _short(name, 40)))
-            stats["mods"] -= 1
-            continue
         meta["enabled"] = not is_off
+        meta["file"] = name
+        old = installed.get(mod_id)
+        if old is not None:
+            stats["duplicate"] += 1
+            both_on = old["enabled"] and meta["enabled"]
+            # 两份都在启用状态才是真冲突（游戏会把两份都加载）；一份是 .disabled 只是没收拾干净
+            note("mod_dup", ERROR if both_on else WARN,
+                 "同一个模组装了两份：%s（%s 与 %s）%s"
+                 % (mod_id, _short(old["file"], 40), _short(name, 40),
+                    "" if both_on else "——其中一份是 .disabled，游戏只加载启用的那个"))
+            if meta["enabled"] and not old["enabled"]:
+                installed[mod_id] = meta      # 以启用的那份为准，免得它的依赖被误报成缺前置
+            continue
         installed[mod_id] = meta
+    stats["mods"] = sum(1 for meta in installed.values() if meta["enabled"])
 
     # 别名 + 嵌套模块：cloth-config 提供 cloth-config2、fabric-api 提供 fabric 与几十个 API 子模块
     provided: dict = {}
@@ -377,14 +407,15 @@ def scan(mods_dir: str, mc: str = "", loader: str = "", loader_version: str = ""
     mc_version = str(mc or "")
     load_version = str(loader_version or "")
     loader_name = str(loader or "")
-    forge_side = any(token in loader_name.lower() for token in ("forge",))
+    loader_lower = loader_name.lower()
+    forge_side = "forge" in loader_lower
 
     def _other_loader(dep_id: str) -> bool:
         """跨加载器的依赖不算缺：NeoForge 的整合包里没装 Fabric API 是正常的。"""
         dep_id = dep_id.lower()
         if forge_side:
             return dep_id == "fabric" or dep_id.startswith("fabric-")
-        if loader_name.lower().startswith(("fabric", "quilt")):
+        if loader_lower.startswith(("fabric", "quilt")):
             return dep_id in ("forge", "neoforge") or dep_id.startswith("forge-")
         return False
 
@@ -449,8 +480,7 @@ def scan(mods_dir: str, mc: str = "", loader: str = "", loader_version: str = ""
             stats["missing"] += 1
             note("mod_dep", ERROR, "%s 缺前置模组：%s" % (label, _join(missing_required)))
         for text in bad:
-            note("mod_ver", ERROR, text if text.startswith(label)
-                 else "%s 的依赖版本不对：%s" % (label, text))
+            note("mod_ver", ERROR, text)
         if disabled_deps:
             note("mod_dep", ERROR, "%s 依赖的 %s 被禁用了（文件名结尾 .disabled），"
                  "启用它或去掉这个模组，不然进游戏会报找不到前置"

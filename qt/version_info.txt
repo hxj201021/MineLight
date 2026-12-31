@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(3, 1, 7, 0),
-    prodvers=(3, 1, 7, 0),
+    filevers=(3, 1, 8, 0),
+    prodvers=(3, 1, 8, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -16,12 +16,12 @@ VSVersionInfo(
         [
           StringStruct(u'CompanyName', u'MineLight'),
           StringStruct(u'FileDescription', u'MineLight 启动器'),
-          StringStruct(u'FileVersion', u'3.1.7'),
+          StringStruct(u'FileVersion', u'3.1.8'),
           StringStruct(u'InternalName', u'MineLightQt'),
           StringStruct(u'LegalCopyright', u'免费软件，可自由分发'),
           StringStruct(u'OriginalFilename', u'MineLightQt.exe'),
           StringStruct(u'ProductName', u'MineLight 启动器'),
-          StringStruct(u'ProductVersion', u'3.1.7')
+          StringStruct(u'ProductVersion', u'3.1.8')
         ]
       )
     ]),

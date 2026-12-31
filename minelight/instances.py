@@ -14,22 +14,12 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import time
 
+from . import fsutil
+
 SUBDIR = ("minelight", "instances")
-
-
-def _retry_remove(function, path, excinfo) -> None:
-    """被占用/只读的文件重试一次（Windows 上偶发，重试基本都能过）。"""
-    try:
-        os.chmod(path, 0o666)
-    except OSError:
-        pass
-    try:
-        function(path)
-    except OSError:
-        raise
+dir_size = fsutil.dir_size          # 老调用方（界面 / 测试）引的是 instances.dir_size
 
 
 def root(game_dir: str) -> str:
@@ -38,6 +28,27 @@ def root(game_dir: str) -> str:
 
 def instance_dir(game_dir: str, slug: str) -> str:
     return os.path.join(root(game_dir), slug)
+
+
+ISO_MARKER = ".minelight-isolated.json"
+_ISO_HINTS = ("mods", "saves", "logs")
+
+
+def active_dir(game_dir: str, version_id: str, isolated: bool | None = None) -> str:
+    """这个版本真正该用的「游戏目录」。
+
+    isolated=None 时按现场判断：有隔离标记、或版本目录里已经有 mods / saves / logs
+    之一，就当它开了版本隔离；其余情况 mods / 存档都在共享的根目录。
+    启动器（qt）与版本自检（selfcheck）都走这一个函数，免得两处判定漂移。
+    """
+    if not game_dir or not version_id:
+        return game_dir
+    folder = os.path.join(game_dir, "versions", version_id)
+    if isolated is None:
+        isolated = os.path.isfile(os.path.join(folder, ISO_MARKER)) or (
+            os.path.isdir(folder)
+            and any(os.path.isdir(os.path.join(folder, name)) for name in _ISO_HINTS))
+    return folder if isolated else game_dir
 
 
 def _safe_instance_dir(game_dir: str, slug: str) -> str:
@@ -160,29 +171,10 @@ def remove(game_dir: str, slug: str) -> int:
     if not os.path.isdir(folder):
         return 0
     freed = dir_size(folder)
-    _rmtree(folder)
+    fsutil.rmtree(folder)
     if os.path.isdir(folder):
         raise OSError(f"目录没有删干净：{folder}")
     return freed
-
-
-def _rmtree(path: str) -> None:
-    """3.12+ 用 onexc，老 Python 退回 onerror（onerror 已弃用但不是所有版本都有 onexc）。"""
-    try:
-        shutil.rmtree(path, onexc=_retry_remove)
-    except TypeError:
-        shutil.rmtree(path, onerror=_retry_remove)
-
-
-def dir_size(path: str) -> int:
-    total = 0
-    for base, _dirs, files in os.walk(path):
-        for name in files:
-            try:
-                total += os.path.getsize(os.path.join(base, name))
-            except OSError:
-                pass
-    return total
 
 
 def mod_count(game_dir: str, slug: str) -> int:

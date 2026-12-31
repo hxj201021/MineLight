@@ -415,6 +415,22 @@ note("纯函数", "非 jar 不算模组", mods.is_mod_file("a.txt") is False)
 run("纯函数", "packs.pack_id", packs.pack_id, "Vanilla.zip")
 run("纯函数", "launch._features_for", launch._features_for, 1280, 720)
 run("纯函数", "launch._substitute", launch._substitute, "a ${b} c", {"b": "B"})
+# 版本独立设置：填了要覆盖全局，没填要回退，坏值不许炸
+_cfg = {"memory_mb": 4096, "width": 1280, "height": 720, "java_path": "C:/java.exe",
+        "extra_jvm": "-Dglobal=1", "game_language": "zh_cn",
+        "version_settings": {"1.20.1": {"memory_mb": 8192, "extra_jvm": "-Dver=1",
+                                        "width": 0, "java_path": ""}}}
+_opts = launch.options_from(_cfg, "1.20.1")
+note("纯函数", "版本设置覆盖全局内存", _opts["memory_mb"] == 8192, _opts["memory_mb"])
+note("纯函数", "版本设置空值回退全局", _opts["java_path"] == "C:/java.exe", _opts["java_path"])
+note("纯函数", "版本设置 0 也算没填", _opts["width"] == 1280, _opts["width"])
+note("纯函数", "版本设置覆盖附加参数", _opts["extra_jvm"] == "-Dver=1", _opts["extra_jvm"])
+note("纯函数", "没填过的版本走全局",
+     launch.options_from(_cfg, "9.9.9")["memory_mb"] == 4096, None)
+note("纯函数", "坏配置不炸",
+     launch.options_from({"memory_mb": "abc", "version_settings": {"x": {"width": "y"}}},
+                         "x")["memory_mb"] == 4096, None)
+note("纯函数", "语言默认 zh_cn", launch.options_from({}, "")["language"] == "zh_cn", None)
 run("纯函数", "net.mirror_url", net.mirror_url, "https://piston-meta.mojang.com/x.json")
 run("纯函数", "net.encode_url", net.encode_url, "https://x/a b.json")
 run("纯函数", "i18n.t", i18n.t, "launch")

@@ -12,6 +12,8 @@ import shutil
 import time
 import zipfile
 
+from .fsutil import dir_size as _dir_size  # noqa: F401 - 内部别名，保持调用点不变
+
 TAG_END, TAG_BYTE, TAG_SHORT, TAG_INT, TAG_LONG, TAG_FLOAT, TAG_DOUBLE = 0, 1, 2, 3, 4, 5, 6
 TAG_BYTE_ARRAY, TAG_STRING, TAG_LIST, TAG_COMPOUND = 7, 8, 9, 10
 TAG_INT_ARRAY, TAG_LONG_ARRAY = 11, 12
@@ -110,17 +112,6 @@ def read_level_info(folder: str) -> dict:
     if isinstance(stamp, int):
         info["stamp"] = stamp / 1000 if stamp > 10 ** 11 else stamp
     return info
-
-
-def _dir_size(path: str) -> int:
-    total = 0
-    for root, _dirs, files in os.walk(path):
-        for name in files:
-            try:
-                total += os.path.getsize(os.path.join(root, name))
-            except OSError:
-                pass
-    return total
 
 
 def scan(game_dir: str) -> list[dict]:

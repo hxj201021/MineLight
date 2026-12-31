@@ -233,8 +233,9 @@ def has_kind(kind):
 
 
 check("扫描跑得完", isinstance(result, dict) and stats["mods"] >= 18, stats)
-check("模组数对得上（坏 jar 与重复 id 不算）",
-      stats["mods"] == stats["jars"] - stats["unreadable"] - stats["duplicate"], stats)
+check("模组数只数启用的那份（坏 jar、重复 id、.disabled 都不算）",
+      stats["mods"] == stats["jars"] - stats["unreadable"] - stats["duplicate"]
+      - stats["disabled"], stats)
 check("缺前置能报出来", has("Needy Mod 缺前置模组") and has("absent-api"), texts)
 check("缺前置分到模组前置", has_kind("mod_dep"), kinds)
 check("依赖版本不对能报出来", has("Old User 要求 coreapi >=3.0"), texts)
@@ -264,6 +265,88 @@ check("可选建议不刷屏、只计数", stats.get("optional_missing", 0) >= 2
 check("Fabric 实例不比 Fabric API 之外的加载器依赖", "forge" not in " ".join(texts).lower(), texts)
 check("结果里有耗时", (result.get("seconds") or 99) < 5, result.get("seconds"))
 check("有 error 就 blocking", result["blocking"] is True, None)
+
+# ---------------------------------------------------------------- 重复 modid 的边界
+dup_dir = os.path.join(WORK, "dup_mods")
+os.makedirs(dup_dir, exist_ok=True)
+
+
+def put(folder, name, meta):
+    with zipfile.ZipFile(os.path.join(folder, name), "w") as bundle:
+        bundle.writestr("fabric.mod.json", json.dumps(meta, ensure_ascii=False))
+
+
+# 名字排序让 .disabled 那份在前：以前会先把它记成「已装」，启用那份被判重复丢掉，
+# 于是依赖它的模组全被误报成缺前置
+put(dup_dir, "later-off-1.0.jar.disabled",
+    {"schemaVersion": 1, "id": "latermod", "version": "1.0.0", "name": "Later Off"})
+put(dup_dir, "later-on-2.0.jar",
+    {"schemaVersion": 1, "id": "latermod", "version": "2.0.0", "name": "Later On"})
+put(dup_dir, "wants-later-1.0.jar",
+    {"schemaVersion": 1, "id": "wantslater", "version": "1.0.0", "name": "Wants Later",
+     "depends": {"latermod": ">=2.0"}})
+dup = modcheck.scan(dup_dir, mc="1.20.1", loader="Fabric")
+dup_texts = [item["text"] for item in dup["issues"]]
+dup_levels = {item["kind"]: item["level"] for item in dup["issues"]}
+check("重复时以启用的那份为准，依赖不再误报缺前置",
+      not any("Wants Later" in text and "缺前置" in text for text in dup_texts), dup_texts)
+check("一份启用一份禁用算提示级别", dup_levels.get("mod_dup") == "warn", dup_levels)
+check("重复的模组数只算一份", dup["stats"]["mods"] == 2, dup["stats"])
+
+both_off = os.path.join(WORK, "dup_off_mods")
+os.makedirs(both_off, exist_ok=True)
+put(both_off, "same-a.jar.disabled",
+    {"schemaVersion": 1, "id": "sameid", "version": "1.0.0", "name": "Same A"})
+put(both_off, "same-b.jar.disabled",
+    {"schemaVersion": 1, "id": "sameid", "version": "2.0.0", "name": "Same B"})
+off = modcheck.scan(both_off, mc="1.20.1", loader="Fabric")
+check("两份都禁用只是提示、不挡启动", off["blocking"] is False, off["issues"])
+check("两份都禁用时模组数为 0", off["stats"]["mods"] == 0, off["stats"])
+
+# ---------------------------------------------------------------- toml 写成 [[dependencies]] 也要认
+flat_dir = os.path.join(WORK, "flat_toml")
+os.makedirs(flat_dir, exist_ok=True)
+with zipfile.ZipFile(os.path.join(flat_dir, "flat-1.0.jar"), "w") as bundle:
+    bundle.writestr("META-INF/mods.toml", """
+modLoader="javafml"
+loaderVersion="[47,)"
+
+[[mods]]
+modId="flatmod"
+version="1.0.0"
+displayName="Flat TOML"
+
+[[dependencies]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.21,)"
+""")
+flat = modcheck.scan(flat_dir, mc="1.20.1", loader="Forge", loader_version="47.1.0")
+check("toml 依赖写成 [[dependencies]] 也不炸、还能比 MC 版本",
+      flat["stats"]["mc_mismatch"] == 1 and any("Flat TOML" in x["text"]
+                                                for x in flat["issues"]), flat["issues"])
+
+# ---------------------------------------------------------------- fabric 的 jars 字段指向非标准路径
+decl_dir = os.path.join(WORK, "declared_mods")
+os.makedirs(decl_dir, exist_ok=True)
+inner_tmp = os.path.join(WORK, "declared-inner.tmp")
+with zipfile.ZipFile(inner_tmp, "w") as inner:
+    inner.writestr("fabric.mod.json", json.dumps(
+        {"schemaVersion": 1, "id": "declapi", "version": "3.1.0", "name": "Declared API"}))
+with open(inner_tmp, "rb") as handle:
+    inner_blob = handle.read()
+os.remove(inner_tmp)
+with zipfile.ZipFile(os.path.join(decl_dir, "holder-1.0.jar"), "w") as bundle:
+    bundle.writestr("fabric.mod.json", json.dumps(
+        {"schemaVersion": 1, "id": "holder", "version": "1.0.0", "name": "Holder",
+         "jars": [{"file": "libs/declapi-3.1.0.jar"}]}))
+    bundle.writestr("libs/declapi-3.1.0.jar", inner_blob)
+put(decl_dir, "wants-decl-1.0.jar",
+    {"schemaVersion": 1, "id": "wantsdecl", "version": "1.0.0", "name": "Wants Decl",
+     "depends": {"declapi": ">=3.0"}})
+decl = modcheck.scan(decl_dir, mc="1.20.1", loader="Fabric")
+check("fabric jars 字段里非 META-INF 路径的内嵌 jar 也能认",
+      not any("缺前置" in x["text"] for x in decl["issues"]), decl["issues"])
 
 # ---------------------------------------------------------------- Forge 实例：跨加载器的依赖该放过
 forge_dir = os.path.join(WORK, "forge_mods")

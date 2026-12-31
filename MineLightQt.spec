@@ -14,8 +14,8 @@
 5. qtiff.dll（1 MB）—— TIFF 图片插件，没人会拿 TIFF 当壁纸或封面。
 
 用法（在源码根执行）：
-  $env:ML_ONEFILE='0'; & $py -m PyInstaller --noconfirm --distpath .\dist_qt --workpath .\build_qt MineLightQt.spec
-  $env:ML_ONEFILE='1'; & $py -m PyInstaller --noconfirm --distpath .\dist_portable --workpath .\build_portable MineLightQt.spec
+  $env:ML_ONEFILE='0'; & $py -m PyInstaller --noconfirm --distpath ./dist_qt --workpath ./build_qt MineLightQt.spec
+  $env:ML_ONEFILE='1'; & $py -m PyInstaller --noconfirm --distpath ./dist_portable --workpath ./build_portable MineLightQt.spec
 """
 import os
 

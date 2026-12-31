@@ -13,7 +13,9 @@ import threading
 import time
 import zipfile
 
-from . import net
+from . import fsutil, net
+
+dir_size = fsutil.dir_size          # main.py / 测试引的是 mojang.dir_size
 
 VERSION_MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 JAVA_RUNTIME_URL = ("https://launchermeta.mojang.com/v1/products/java-runtime/"
@@ -539,17 +541,6 @@ def version_dir(game_dir: str, version_id: str) -> str:
     return os.path.join(game_dir, "versions", version_id)
 
 
-def dir_size(path: str) -> int:
-    total = 0
-    for root, _dirs, files in os.walk(path):
-        for name in files:
-            try:
-                total += os.path.getsize(os.path.join(root, name))
-            except OSError:
-                pass
-    return total
-
-
 def dependents(game_dir: str, version_id: str) -> list[str]:
     """列出 inheritsFrom 指向该版本的其它版本——删掉父版本，它们就启动不了。"""
     versions_root = os.path.join(game_dir, "versions")
@@ -642,18 +633,7 @@ def remove_version(game_dir: str, version_id: str) -> tuple[str, int]:
     if not os.path.isdir(target):
         raise FileNotFoundError(f"版本目录不存在：{target}")
     freed = dir_size(target)
-
-    def _retry(func, path, _error):
-        try:
-            os.chmod(path, 0o666)
-            func(path)
-        except OSError:
-            raise
-
-    try:
-        shutil.rmtree(target, onexc=_retry)
-    except TypeError:
-        shutil.rmtree(target, onerror=_retry)
+    fsutil.rmtree(target)
     if os.path.isdir(target):
         raise OSError(f"版本目录没有删干净（可能被其它程序占用）：{target}")
     return target, freed

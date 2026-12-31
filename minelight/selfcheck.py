@@ -19,7 +19,7 @@ import os
 import re
 import time
 
-from . import launch, modcheck, net
+from . import instances, launch, modcheck, net
 from .mojang import ASSET_BASE, FEATURES_DEFAULT, os_arch, rules_allow
 
 ERROR = "error"
@@ -55,17 +55,12 @@ def _size(path: str) -> int | None:
 def _guess_active_dir(game_dir: str, version_id: str) -> str:
     """没给 active_dir 时，按「开了版本隔离就用版本目录」估一个，只为了数 mods。
 
-    和 qt 那边 _active_game_dir 的判定保持一致：有隔离标记，或者版本目录里已经有
-    mods / saves / logs 之一，就当它是隔离的；否则 mods 在共享的根目录下。
+    判定和启动器共用 instances.active_dir，免得两处规则漂移。
     """
-    path = os.path.join(game_dir, "versions", version_id)
-    if not os.path.isdir(path):
+    try:
+        return instances.active_dir(game_dir, version_id)
+    except Exception:        # noqa: BLE001 - 算不出来就按共享根目录数
         return game_dir
-    if os.path.isfile(os.path.join(path, ".minelight-isolated.json")):
-        return path
-    if any(os.path.isdir(os.path.join(path, folder)) for folder in ("mods", "saves", "logs")):
-        return path
-    return game_dir
 
 
 def _mib(count) -> str:
@@ -295,6 +290,11 @@ def check(installer, version_id: str, active_dir: str | None = None,
         else:
             stats["modcheck"] = mod_result.get("stats") or {}
             issues.extend(mod_result.get("issues") or [])
+            # 用依赖体检数出来的「启用中的模组数」当口径：重复装两份、读不出的 jar
+            # 不重复计数，摘要里的数字和问题列表才对得上
+            counted = int((stats["modcheck"] or {}).get("mods") or 0)
+            if counted:
+                stats["mods"] = counted
     return done()
 
 

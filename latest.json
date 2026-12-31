@@ -1,8 +1,8 @@
 {
-  "version": "3.1.7",
-  "date": "2026-12-31 17:31:18",
-  "url": "https://github.com/hxj201021/MineLight/releases/download/v3.1.7/MineLight-Setup-3.1.7.exe",
-  "size": 22974907,
-  "sha256": "5B79AED86674D2605FC2EA0BE669F571423F0E6CC9D945C67787EDCB1B3C6BB8",
-  "notes": "读四种模组元数据：Fabric / Quilt 的 fabric.mod.json、NeoForge 的 META-INF/neoforge.mods.toml、Forge 的 mods.toml、1.12 的 mcmod.info；只读 jar 里的 元数据，不启动 Java、不动文件。\n六类判断：缺前置（required / optional / discouraged）、依赖版本范围不满足、声明的不兼容 （Fabric breaks、NeoForge type=\"incompatible\"）、模组编译的 MC 版本对不上本实例、 模组要求的加载器版本更高、同一个 modid 装了两份 / jar 读不了。\n版本范围两种写法都认：Maven 区间 [1.20,1.21)、比较符 >=1.20 <1.21、通配 1.20.x、 ~ ^ ||；0.5.11+mc1.20.1 这种带构建元数据的按 0.5.11 比。\n认两种「不算缺」：provides 别名（cloth-config → cloth-config2、balm → balm-f…"
+  "version": "3.1.8",
+  "date": "2026-12-31 18:05:29",
+  "url": "https://github.com/hxj201021/MineLight/releases/download/v3.1.8/MineLight-Setup-3.1.8.exe",
+  "size": 22979756,
+  "sha256": "6D49A909A9E64D25F023B6E5D92D6DA9A7B222D7EB9136482EAA3DF212ECCCBE",
+  "notes": "版本独立设置从来没生效（最重）：版本设置页存进 version_settings 的「内存 / Java / 窗口尺寸 / 附加 JVM 参数」，启动时读的还是全局设置。现在合并规则抽成后端纯函数 launch.options_from(cfg, version_id)：全局打底、版本覆盖，空值和 0 当「没填」回退， 坏值退回默认；界面 _launch_options() 直接委托它，启动线程按合并结果拼命令行，Java 也是 按合并结果挑（选了版本自带 Java 就用它，没有才去下）。\n镜像自动测速在离线时反复重跑：自动选源测速失败后不清状态，3600 个资源会各跑一次 基准（镜像 2.5 s + 官方 6 s），能把下载拖成小时级。现在测速失败也进 180 秒冷却，冷却期内 直接走默认顺序；换缓存、重置自动选源都会清掉冷却。\n同一个 modid 有启用 + 禁用两份时，会丢掉启用的那份：先到先得的逻辑按文件名排序， .disabled 那份排在前面就把启用的判成「重复」扔掉，于是依赖它的模组全被误报缺前置。 现在以启用那份为准；两份都…"
 }

@@ -99,6 +99,43 @@ def resolve_version(game_dir: str, version_id: str, depth: int = 0) -> tuple[dic
     return data, jar_path, version_id
 
 
+def options_from(cfg: dict, version_id: str = "") -> dict:
+    """启动参数：全局设置打底，版本设置页里填过的覆盖它（PCL 的「版本独立设置」）。
+
+    cfg 是界面那份 config dict；version_id 是这个版本在 version_settings 里的键
+    （版本 id，或整合包实例的 "@slug"）。空值一律当「没填」，回退到全局设置，
+    免得版本设置页把一个空字符串写进 command line。数值坏掉时退回默认值。
+    """
+    cfg = cfg if isinstance(cfg, dict) else {}
+    settings = cfg.get("version_settings")
+    entry = settings.get(version_id) if isinstance(settings, dict) else None
+    entry = entry if isinstance(entry, dict) else {}
+
+    def pick(key: str, default):
+        value = entry.get(key)
+        # 界面用 0 / 空串表示「跟随全局」，别再让 0 覆盖全局的内存和窗口尺寸
+        if value in (None, "") or value == 0:
+            value = cfg.get(key)
+        return default if value in (None, "") else value
+
+    def number(value, default: int) -> int:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return default
+
+    return {
+        "memory_mb": number(pick("memory_mb", 4096), 4096) or 4096,
+        "min_memory_mb": number(pick("min_memory_mb", 1024), 1024) or 1024,
+        "extra_jvm": str(pick("extra_jvm", "") or ""),
+        "extra_game": str(pick("extra_game", "") or ""),
+        "width": number(pick("width", 0), 0),
+        "height": number(pick("height", 0), 0),
+        "java_path": str(pick("java_path", "") or ""),
+        "language": str(cfg.get("game_language") or "zh_cn"),
+    }
+
+
 def _features_for(width: int | None, height: int | None) -> dict:
     features = dict(FEATURES_DEFAULT)
     features["has_custom_resolution"] = bool(width and height)

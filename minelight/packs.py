@@ -11,6 +11,10 @@ import json
 import os
 import shutil
 
+from .fsutil import dir_size as _dir_size
+from .fsutil import read_lines as _read_lines
+from .fsutil import write_lines as _write_lines
+
 OPTION_KEY = "resourcePacks:"
 INCOMPAT_KEY = "incompatibleResourcePacks:"
 DISABLED_SUFFIX = ".disabled"
@@ -31,19 +35,6 @@ def ensure_dir(game_dir: str) -> str:
 
 def options_path(game_dir: str) -> str:
     return os.path.join(game_dir, "options.txt")
-
-
-def _read_lines(path: str) -> list[str]:
-    try:
-        with open(path, "r", encoding="utf-8", errors="replace") as handle:
-            return handle.read().splitlines()
-    except OSError:
-        return []
-
-
-def _write_lines(path: str, lines: list[str]) -> None:
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write("\n".join(lines) + "\n")
 
 
 def _parse_list(value: str) -> list[str]:
@@ -138,17 +129,6 @@ def _order_of(item: dict, enabled_ids: list[str]) -> int:
         return enabled_ids.index(item["id"].lower())
     except ValueError:
         return 9999
-
-
-def _dir_size(path: str) -> int:
-    total = 0
-    for root, _dirs, files in os.walk(path):
-        for name in files:
-            try:
-                total += os.path.getsize(os.path.join(root, name))
-            except OSError:
-                pass
-    return total
 
 
 def read_description(path: str) -> str:

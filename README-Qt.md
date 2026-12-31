@@ -2,8 +2,8 @@
 
 界面从 Tkinter 换成 PySide6（Qt），做法是**每块面板单独染一块「背后壁纸的模糊+压暗」贴图**，而不是给整窗压一层薄纱——所以卡片上能真看到壁纸的色块轮廓，文字对比度靠每块面板单独算亮度来保。
 
-- 版本号：**3.1.7**。Qt 版从这一版起用自己的号，一处定义在 `qt\main.py` 的 `APP_VERSION`，界面左上角、关于页、exe 文件属性、安装包版本号读的都是同一个数。Tk 版仍是 2.1.1，两边互不影响，`config.json` 格式继续共用。
-- 三种形态：安装版 `MineLight-Setup-3.1.7.exe`（Inno Setup）、单文件版 `MineLight-3.1.7.exe`（onefile，28.1 MB）、绿色目录版 `MineLightQt.exe` + `_internal`（onedir）
+- 版本号：**3.1.8**。Qt 版从这一版起用自己的号，一处定义在 `qt\main.py` 的 `APP_VERSION`，界面左上角、关于页、exe 文件属性、安装包版本号读的都是同一个数。Tk 版仍是 2.1.1，两边互不影响，`config.json` 格式继续共用。
+- 三种形态：安装版 `MineLight-Setup-3.1.8.exe`（Inno Setup）、单文件版 `MineLight-3.1.8.exe`（onefile，28.1 MB）、绿色目录版 `MineLightQt.exe` + `_internal`（onedir）
 - 源码：`MineLight\qt\main.py`（单文件 + 复用 `minelight\` 后端包）
 
 ## 三种形态（2026-12-28 晚新增）
@@ -12,9 +12,9 @@
 
 | 形态 | 文件 | 体积 | 启动 | 适合 |
 | --- | --- | --- | --- | --- |
-| 安装版 | `dist_setup\MineLight-Setup-3.1.7.exe` | 21.9 MB | 4.0 s | 发给别人；带开始菜单、桌面图标、卸载器 |
-| 单文件版 | `dist_portable\MineLight-3.1.7.exe` | 28.1 MB | 5.5 s（首次要解压） | 拷 U 盘、扔桌面就能跑 |
-| 便携压缩包 | `dist_portable\MineLight-3.1.7-portable.zip` | 28.9 MB | 解压后同绿色版 | 分享用，解出来是 `MineLightQt\` 整个目录 |
+| 安装版 | `dist_setup\MineLight-Setup-3.1.8.exe` | 21.9 MB | 4.0 s | 发给别人；带开始菜单、桌面图标、卸载器 |
+| 单文件版 | `dist_portable\MineLight-3.1.8.exe` | 28.1 MB | 5.5 s（首次要解压） | 拷 U 盘、扔桌面就能跑 |
+| 便携压缩包 | `dist_portable\MineLight-3.1.8-portable.zip` | 28.9 MB | 解压后同绿色版 | 分享用，解出来是 `MineLightQt\` 整个目录 |
 | 绿色目录版 | `dist_qt\MineLightQt\MineLightQt.exe` + `_internal` | 69.4 MB | 4.0 s | 自己改代码反复替换；现在部署目录里跑的就是它 |
 
 **安装版装在 `%LOCALAPPDATA%\Programs\MineLight`，故意不装 Program Files。** 不是偷懒：启动器跟 PCL 一样把 `config.json` 和 `cache\` 放在 exe 旁边，Program Files 对普通用户只读，装进去以后「设置」改一项就写不进去、重启即丢——正好是上一轮修过的那个 bug。装到用户目录本来就可写，还不弹 UAC，双击就装完。
@@ -49,7 +49,7 @@
 
 - `release.ps1` —— 一条命令发版：校验三处版本号 → onedir → onefile → 便携 zip → 安装包 → 打印体积与 SHA256。版本号没改齐会直接拦住，不会打出互相打架的包。
 - `CHANGELOG.md` —— 3.0.0 起的版本记录，含体积明细和实测性能数字。
-- `RELEASE-3.0.0.md` / `RELEASE-3.1.7.md` —— GitHub Release 页面的中文文案（下载怎么选、怎么校验、SmartScreen 怎么处理）。
+- `RELEASE-3.0.0.md` / `RELEASE-3.1.7.md` / `RELEASE-3.1.8.md` —— GitHub Release 页面的中文文案（下载怎么选、怎么校验、SmartScreen 怎么处理）。
 - `tests\` —— 8 个回归脚本 + `run_tests.ps1`。原先散在 `%TEMP%` 里、路径写死，现在源码根靠 `__file__` 自己算。`.\tests\run_tests.ps1` 跑快组约 12 秒，`-Gui` 加六页遍历，`-Net` 加联网测速。细节见 `tests\README.md`。
 
 顺带修了 `tests\bug_smoke.py` 里 6 条错用例：其中 4 条是安全校验正常拦下了、却被旧写法记成「失败」（新增 `case_raises`，断言必须抛异常才算过），另 2 条调的函数签名早就变了（`dropfiles.handler` 这个属性不存在、`save_from_zip` 少传 `cache_dir`）。修完 67 例全过。
@@ -64,7 +64,7 @@
 一份 `latest.json`，最小两项就够：
 
 ```json
-{"version": "3.1.7", "url": "https://example.com/MineLight-Setup-3.1.7.exe"}
+{"version": "3.1.8", "url": "https://example.com/MineLight-Setup-3.1.8.exe"}
 ```
 
 可选 `date` / `notes` / `size` / `sha256`：`size` 用来显示体积，`notes` 进弹窗正文（最多 1200 字）。也直接认 GitHub Releases API —— 更新源填 `https://api.github.com/repos/<owner>/<repo>/releases/latest`，读的是 `tag_name` + `html_url` + `body`，不用自己维护文件。
@@ -75,7 +75,7 @@
 
 ```powershell
 .\release.ps1                                                   # 全打包，url 留 OWNER/REPO 占位
-.\release.ps1 -UpdateUrl 'https://…/MineLight-Setup-3.1.7.exe'  # 全打包，url 直接写死
+.\release.ps1 -UpdateUrl 'https://…/MineLight-Setup-3.1.8.exe'  # 全打包，url 直接写死
 .\release.ps1 -ManifestOnly -UpdateUrl 'https://…' -Notes '…'   # 不打包，只重写 latest.json
 ```
 
@@ -129,6 +129,19 @@
 两个「不算缺」的坑也认了：`provides`（cloth-config 提供 cloth-config2、balm 提供 balm-fabric）、
 嵌套 jar（fabric-api 一个包里装着 53 个 API 子模块，NeoForge 的 jarjar 外壳包）。
 真实整合包实测：咒术回战 9 模组 33 条依赖、神秘复苏 75 模组 269 条依赖，都在 1 秒左右跑完。
+
+## 3.1.8 体检修的一批问题
+
+3.1.8 没加功能，全是修 bug 和去重（细节见 `CHANGELOG.md`）。几条值得记住的：
+
+- **版本独立设置**：合并规则落在后端 `launch.options_from(cfg, version_id)`，界面只调它。
+  以后再想加「版本级」的设置项，改这一个函数就行，别在界面里另写一套 `CFG` 读取。
+- **文件系统工具**：`dir_size` / `rmtree` / `read_lines` / `write_lines` 统一在
+  `minelight\fsutil.py`，删目录一律走 `fsutil.rmtree`（onexc/onerror 双兼容 + chmod 重试），
+  别再各模块复制一份。
+- **隔离目录判定**：统一用 `instances.active_dir(game_dir, version_id, isolated=None)`，
+  自检和「打开游戏目录」都走它。
+- **镜像测速失败有 180 秒冷却**（`net.BENCH_FAIL_TTL`），断网时不会每个资源都重测一遍。
 
 ## 崩溃归因（3.1.7 接进界面）
 
@@ -537,7 +550,7 @@ proc = subprocess.Popen(command, cwd=...)
 cd C:\Users\Administrator\Doubao\chats\2026-11-01\new-chat\MineLight
 .\release.ps1              # onedir + onefile + 便携 zip + 安装包 + 体积/哈希清单 + latest.json
 .\release.ps1 -SkipSetup   # 没装 Inno Setup 时只打两个 exe
-.\release.ps1 -UpdateUrl 'https://…/MineLight-Setup-3.1.7.exe'   # 顺手把更新源地址写进 latest.json
+.\release.ps1 -UpdateUrl 'https://…/MineLight-Setup-3.1.8.exe'   # 顺手把更新源地址写进 latest.json
 .\release.ps1 -ManifestOnly -UpdateUrl 'https://…'               # 只重写 latest.json，不打包
 ```
 
