@@ -75,6 +75,7 @@ $cases = @(
     @{ Name = '配置读写往返';             File = 'rt_test.py';    Group = 'fast' }
     @{ Name = 'Zip Slip 防护';           File = 'duck_trav.py';  Group = 'fast' }
     @{ Name = '远程更新 28 项';           File = 'update_test.py'; Group = 'fast' }
+    @{ Name = '版本自检 35 项';           File = 'selfcheck_test.py'; Group = 'fast' }
     @{ Name = '全功能巡检 156 项';        File = 'deep_patrol.py'; Group = 'fast' }
     @{ Name = '关窗拦截';                 File = 'close_probe.py'; Group = 'gui' }
     @{ Name = '六页 UI 遍历（只读）';     File = 'ui_all_ro.py';  Group = 'gui' }
@@ -132,3 +133,4 @@ if ($failed.Count -gt 0) {
 }
 Write-Host ("全部 {0} 项跑完。" -f $results.Count) -ForegroundColor Green
 Write-Host '详细输出在 tests\_out\' -ForegroundColor DarkGray
+

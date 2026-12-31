@@ -42,8 +42,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 # 一处定义：界面左上角、关于页、exe 文件属性、安装包版本号都读这里。
 # 以前界面读的是 minelight.__version__（Tk 版的 2.1.1），Qt 版打包多少次都
 # 显示 v2.1.1，和实际发布版本对不上。
-APP_VERSION = "3.1.5"
-APP_BUILD = "2026-12-29"
+APP_VERSION = "3.1.6"
+APP_BUILD = "2026-12-31"
 
 
 # ---------------------------------------------------------------- 路径与配置
@@ -190,7 +190,7 @@ def _pixmap(im: Image.Image) -> QPixmap:
 class Backdrop:
     """整窗壁纸：raw 是压暗后的原图，blur 是给玻璃面板取样用的模糊图。
 
-    性能记录（2026-12-29 实测，1080p 壁纸缩到 1180x800）：整段只要 0.16 秒
+    性能记录（2026-12-31 实测，1080p 壁纸缩到 1180x800）：整段只要 0.16 秒
     （缩放 0.05 / 压暗 0.01 / 模糊 0.07 / 提亮 0.01）。试过把压暗换成 256 项
     查表、把成品图缓存到磁盘，前者省 0.007 秒、后者省 0.1 秒，都在 3% 以内，
     不值得多一套缓存文件和失效逻辑，所以保持原样。启动慢的地方在框架导入和
@@ -1000,6 +1000,12 @@ class MainWindow(QWidget):
                 line.addWidget(btn)
             grid.addLayout(line)
         lay.addLayout(grid)
+        check = QPushButton("版本自检（检查文件完整性）")
+        check.setFixedHeight(38)
+        check.setCursor(Qt.PointingHandCursor)
+        check.setStyleSheet(self._ghost_btn_css())
+        check.clicked.connect(lambda _=False: self.open_selfcheck())
+        lay.addWidget(check)
         return card
 
     def _build_tip(self) -> QWidget:
@@ -1124,6 +1130,14 @@ class MainWindow(QWidget):
             QMessageBox.warning(self, "打不开目录", "%s\n\n%s" % (path, exc))
             return
         self.log("打开游戏目录：%s" % path, "muted")
+
+    def open_selfcheck(self) -> None:
+        """版本自检：把选中版本该有的文件点一遍，缺的可以顺手补。"""
+        row = dict(self._selected or {})
+        if not row.get("launch"):
+            QMessageBox.information(self, "版本自检", "先在左边选一个版本。")
+            return
+        SelfCheckDialog(self, row).exec()
 
     def switch_account(self) -> None:
         """切换离线账号：输个名字就生成新 UUID，跟 PCL 的离线登录一个意思。"""
@@ -3345,6 +3359,171 @@ class GlassDialog(QDialog):
         super().mouseReleaseEvent(event)
 
 
+class SelfCheckDialog(GlassDialog):
+    """版本自检：把启动这个版本要用到的文件挨个点一遍，缺的顺手补。
+
+    检查在后台线程跑（资源文件几千个，主线程卡住界面就白了），结果经信号回主线程渲染；
+    「修复缺失」走 minelight.selfcheck.repair，复用启动器那套测速选源 + 失败补下。
+    """
+
+    sig_done = Signal(dict)
+    sig_failed = Signal(str)
+    sig_progress = Signal(str)
+    sig_recheck = Signal()
+
+    def __init__(self, win: "MainWindow", row: dict) -> None:
+        super().__init__(win, "版本自检", width=600)
+        self.row = dict(row or {})
+        self.version_id = str(self.row.get("launch") or "")
+        self.result: dict | None = None
+        self._busy = False
+        self._cancel = threading.Event()
+
+        head = QLabel(str(self.row.get("name") or self.version_id or "这个版本"))
+        head.setStyleSheet("color: %s;" % TH["text"])
+        head.setFont(QFont(FONT_FAMILY, 12, QFont.DemiBold))
+        self.content.addWidget(head)
+
+        self.hint = self.note("准备检查…")
+        self.content.addWidget(self.hint)
+
+        self.body = QTextEdit()
+        self.body.setReadOnly(True)
+        self.body.setMinimumHeight(300)
+        self.body.setFont(QFont(FONT_FAMILY, 9))
+        if _light_ui():
+            bg, border = "rgba(255,255,255,0.98)", "rgba(20,26,34,0.18)"
+        else:
+            b = TH["field_border"]
+            bg, border = "rgba(255,255,255,0.06)", "rgba(%d,%d,%d,0.20)" % (b[0], b[1], b[2])
+        self.body.setStyleSheet(
+            "QTextEdit{background:%s; border:1px solid %s; border-radius:10px;"
+            " padding:8px 10px; color:%s;}"
+            % (bg, border, TH["sub"]))
+        self.content.addWidget(self.body)
+
+        self.dir_btn = self._button("打开游戏目录", lambda: self.win._open_game_dir())
+        self.again_btn = self._button("重新检查", self.start_check)
+        self.fix_btn = self._button("修复缺失", self.start_fix, primary=True)
+        self._button("关闭", self._close)
+        self.fix_btn.setEnabled(False)
+
+        self.sig_done.connect(self._on_done)
+        self.sig_failed.connect(self._on_failed)
+        self.sig_progress.connect(self.hint.setText)
+        self.sig_recheck.connect(self.start_check)
+        QTimer.singleShot(0, self.start_check)
+
+    # ---------------------------------------------------------- 小件
+    def _button(self, text: str, slot, primary: bool = False) -> QPushButton:
+        btn = QPushButton(text)
+        btn.setCursor(Qt.PointingHandCursor)
+        btn.setMinimumHeight(32)
+        btn.setMinimumWidth(96)
+        btn.setStyleSheet(self.win._accent_css(compact=True) if primary else _ghost_style())
+        btn.clicked.connect(lambda _=False: slot())
+        self.buttons.addWidget(btn)
+        return btn
+
+    def _installer(self):
+        from minelight import mojang
+        return mojang.Installer(
+            str(CFG.get("game_dir") or ""), source=str(CFG.get("source") or "auto"),
+            log=lambda message: self.sig_progress.emit(str(message)),
+            cancel=threading.Event(), on_progress=None)
+
+    # ---------------------------------------------------------- 检查
+    def start_check(self) -> None:
+        if self._busy:
+            return
+        self._busy = True
+        self.result = None
+        self.body.setPlainText("")
+        self.fix_btn.setEnabled(False)
+        self.again_btn.setEnabled(False)
+        self.hint.setText("正在检查：版本描述 → 客户端 jar → 依赖库 → 资源文件 → Java…")
+        threading.Thread(target=self._work_check, name="selfcheck", daemon=True).start()
+
+    def _work_check(self) -> None:
+        try:
+            from minelight import selfcheck
+            if not self.version_id:
+                raise RuntimeError("没有选中版本")
+            result = selfcheck.check(self._installer(), self.version_id,
+                                     active_dir=_active_game_dir(self.row),
+                                     java_exe=str(CFG.get("java_path") or ""))
+        except Exception as error:      # noqa: BLE001 - 自检失败要把原因说给人听
+            self.sig_failed.emit(str(error))
+            return
+        self.sig_done.emit(result)
+
+    def _on_done(self, result: dict) -> None:
+        from minelight import selfcheck
+        self._busy = False
+        self.result = result
+        self.body.setPlainText("\n".join(selfcheck.summary_lines(result)))
+        self.again_btn.setEnabled(True)
+        self.fix_btn.setEnabled(bool(result.get("repairs")))
+        stats = result.get("stats") or {}
+        self.hint.setText("检查完成，用时 %.1f 秒" % float(stats.get("seconds") or 0))
+        if result.get("issues"):
+            self.win.log("版本自检「%s」：%d 个问题，%d 个文件可补"
+                         % (self.version_id, len(result["issues"]),
+                            len(result.get("repairs") or [])),
+                         "warn" if result.get("blocking") else "muted")
+        else:
+            self.win.log("版本自检「%s」：文件齐全" % self.version_id, "ok")
+
+    def _on_failed(self, message: str) -> None:
+        self._busy = False
+        self.body.setPlainText("自检没跑起来：\n%s" % message)
+        self.hint.setText("检查失败")
+        self.again_btn.setEnabled(True)
+        self.win.log("版本自检失败：%s" % message, "warn")
+
+    # ---------------------------------------------------------- 修复
+    def start_fix(self) -> None:
+        tasks = list((self.result or {}).get("repairs") or [])
+        if self._busy or not tasks:
+            return
+        self._busy = True
+        self._cancel.clear()
+        self.fix_btn.setEnabled(False)
+        self.again_btn.setEnabled(False)
+        self.body.append("")
+        self.body.append("开始补 %d 个文件…（关掉窗口会停下）" % len(tasks))
+        self.hint.setText("正在修复…")
+        threading.Thread(target=self._work_fix, args=(tasks,), name="selfcheck-fix",
+                         daemon=True).start()
+
+    def _work_fix(self, tasks: list[dict]) -> None:
+        try:
+            from minelight import selfcheck
+            outcome = selfcheck.repair(
+                tasks, source=str(CFG.get("source") or "auto"),
+                log=lambda message: self.sig_progress.emit(str(message)),
+                on_progress=lambda done, total, got, need, name="":
+                self.sig_progress.emit("修复中 %d/%d %s" % (done, total, name)),
+                cancel=self._cancel)
+        except Exception as error:      # noqa: BLE001
+            self.sig_failed.emit(str(error))
+            return
+        if not outcome.get("ok"):
+            self.sig_failed.emit(str(outcome.get("error") or "下载失败"))
+            return
+        self.win.log("版本自检修复：补回 %d 个文件" % int(outcome.get("count") or 0), "ok")
+        self._busy = False
+        self.sig_recheck.emit()
+
+    # ---------------------------------------------------------- 关闭
+    def _close(self) -> None:
+        self.reject()
+
+    def reject(self) -> None:
+        self._cancel.set()          # 修复还在跑就让它停，别留个后台线程继续下
+        super().reject()
+
+
 class OnlinePage(QWidget):
     """联机：servers.dat 里的服务器 + 局域网广播扫到的世界。"""
 
@@ -5247,6 +5426,7 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
 
 
 

@@ -11,7 +11,7 @@
 ; ============================================================================
 
 #define MyAppName "MineLight 启动器"
-#define MyAppVersion "3.1.5"
+#define MyAppVersion "3.1.6"
 #define MyAppPublisher "MineLight"
 #define MyAppExeName "MineLightQt.exe"
 #define MyPayloadDir "dist_qt\MineLightQt"
@@ -62,3 +62,4 @@ Filename: "{app}\{#MyAppExeName}"; Description: "立即启动 {#MyAppName}"; Fla
 [UninstallDelete]
 Type: files; Name: "{app}\config.json"
 Type: filesandordirs; Name: "{app}\cache"
+
